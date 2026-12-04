@@ -19,6 +19,7 @@ import {
 } from './utils/storage';
 import { ExecutiveHeader } from './components/ExecutiveHeader';
 import { IntakeConsole, type LiveFilterStats } from './components/IntakeConsole';
+import { LeadCapturePanel } from './components/LeadCapturePanel';
 import { ClientPipelineTable } from './components/ClientPipelineTable';
 import { OutreachReadyPanel } from './components/OutreachReadyPanel';
 import { LiveDemoModal } from './components/LiveDemoModal';
@@ -228,6 +229,8 @@ export default function App() {
               onRunScout={(n, r) => void handleRunScout(n, r)}
               onAbort={handleAbort}
             />
+
+            <LeadCapturePanel />
 
             {/* Left/Main Zone (Quiet Lead Queue) + Right Zone (Focused Action Panel) */}
             {selectedLead ? (

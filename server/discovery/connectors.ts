@@ -1,0 +1,72 @@
+/**
+ * Discovery connectors (v4.4 Phase 2). Every platform implements the same
+ * interface, so Tier 1 and Tier 2 platforms can be switched on one by one
+ * as access is approved, with no redesign.
+ *
+ * Priority order (v4.4): Tier 1 Instagram, Facebook, TikTok, LinkedIn;
+ * Tier 2 Reddit, YouTube, X; maps last, only to confirm addresses.
+ */
+
+export interface DiscoveryQuery {
+  /** Industry code from config/industry_profiles.json. */
+  niche: string;
+  /** Country code from config/country_profiles.json. */
+  country: string;
+  /** Optional city to narrow the search. */
+  city?: string;
+  maxResults?: number;
+}
+
+/** One business found by a connector, before it is stored. */
+export interface DiscoveredItem {
+  business_name: string;
+  /** Where the signal was seen. */
+  source_url: string;
+  /** The business's own profile or website links, used to identify it. */
+  identity_links: string[];
+  excerpt: string;
+  published_date?: string;
+}
+
+export interface ConnectorStatus {
+  id: string;
+  name: string;
+  tier: 1 | 2 | 3;
+  active: boolean;
+  /** Plain-English reason when not active, and what unlocks it. */
+  note: string;
+}
+
+export interface DiscoveryConnector {
+  id: string;
+  status(): ConnectorStatus;
+  discover(query: DiscoveryQuery, signal?: AbortSignal): Promise<DiscoveredItem[]>;
+}
+
+/** Platforms not yet switched on, and what each one needs (v4.4 Step 2). */
+const PENDING: ConnectorStatus[] = [
+  { id: 'instagram', name: 'Instagram', tier: 1, active: false, note: 'Needs a PAL Instagram Business account and Meta App Review. Use "Add a lead from a link" meanwhile.' },
+  { id: 'facebook', name: 'Facebook', tier: 1, active: false, note: 'Needs Meta App Review. Ad Library checks for US, African and Canadian ads stay manual. Use "Add a lead from a link" meanwhile.' },
+  { id: 'tiktok', name: 'TikTok', tier: 1, active: false, note: 'TikTok\'s Research API is for academics only. Add public posts you see with "Add a lead from a link".' },
+  { id: 'linkedin', name: 'LinkedIn', tier: 1, active: false, note: 'LinkedIn forbids scraping. Add posts you see with "Add a lead from a link"; Sales Navigator once approved.' },
+  { id: 'reddit', name: 'Reddit', tier: 2, active: false, note: 'Commercial use needs Reddit\'s approval. Add threads you see with "Add a lead from a link".' },
+  { id: 'x', name: 'X', tier: 2, active: false, note: 'Pay-per-use API. Switch on once revenue covers it, with a monthly cap.' },
+];
+
+export function founderCaptureStatus(): ConnectorStatus {
+  return {
+    id: 'founder_capture',
+    name: 'Add a lead from a link',
+    tier: 1,
+    active: true,
+    note: 'Paste any public post, profile or website you saw. Works for every platform and costs nothing.',
+  };
+}
+
+export function connectorStatuses(active: DiscoveryConnector[]): ConnectorStatus[] {
+  const live = active.map((c) => c.status());
+  const liveIds = new Set(live.map((s) => s.id));
+  return [founderCaptureStatus(), ...live, ...PENDING.filter((p) => !liveIds.has(p.id))].sort(
+    (a, b) => a.tier - b.tier || Number(b.active) - Number(a.active)
+  );
+}

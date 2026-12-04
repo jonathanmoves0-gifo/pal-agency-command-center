@@ -1,0 +1,13 @@
+{
+  "indexes": [
+    {
+      "collectionGroup": "evidence_records",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "business_id", "order": "ASCENDING" },
+        { "fieldPath": "observed_date", "order": "DESCENDING" }
+      ]
+    }
+  ],
+  "fieldOverrides": []
+}

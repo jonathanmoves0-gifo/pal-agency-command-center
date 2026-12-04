@@ -24,6 +24,10 @@ import type { AuditedBusinessData } from './server/webCrawler';
 import { createAuthMiddleware, createFirebaseVerifier, parseAllowedEmails } from './server/auth';
 import { createRateLimiter, rateLimitMiddleware } from './server/rateLimit';
 import { budgetGuard } from './server/budgetGuard';
+import { CaptureError, captureBusiness, recentBusinesses } from './server/discovery/capture';
+import { connectorStatuses, type DiscoveryConnector } from './server/discovery/connectors';
+import { YouTubeConnector } from './server/discovery/youtube';
+import { SchemaError } from './server/firestore/db';
 import firebaseConfig from './firebase-applet-config.json' with { type: 'json' };
 
 const __filename = fileURLToPath(import.meta.url);
@@ -174,6 +178,95 @@ async function startServer() {
   // Health & API readiness endpoint (booleans + model names only, never secrets)
   app.get('/api/health', async (_req, res) => {
     res.json({ ...getApiHealthStatus(), budget: await budgetGuard.status() });
+  });
+
+  // Discovery (v4.4 Phase 2): founder capture, connectors, recent businesses.
+  const youtube = new YouTubeConnector();
+  const discoveryConnectors: Record<string, DiscoveryConnector> = { youtube };
+
+  const sendDiscoveryError = (res: Response, err: unknown) => {
+    const msg = err instanceof Error ? err.message : String(err);
+    if (err instanceof CaptureError || err instanceof SchemaError) {
+      res.status(400).json({ error: msg });
+    } else if (/default credentials|Could not load the default|ECONNREFUSED|UNAVAILABLE/i.test(msg)) {
+      res.status(503).json({
+        error: 'PAL\'s database is not connected on this computer yet. Run `npm run dev:emulator` for a local test database.',
+      });
+    } else {
+      res.status(500).json({ error: msg });
+    }
+  };
+
+  app.get('/api/discovery/connectors', (_req, res) => {
+    res.json({ connectors: connectorStatuses(Object.values(discoveryConnectors)) });
+  });
+
+  app.get('/api/discovery/recent', async (_req, res) => {
+    try {
+      res.json({ businesses: await recentBusinesses(25) });
+    } catch (err) {
+      sendDiscoveryError(res, err);
+    }
+  });
+
+  app.post('/api/discovery/capture', async (req, res) => {
+    const b = req.body ?? {};
+    try {
+      const result = await captureBusiness(
+        {
+          link: String(b.link ?? ''),
+          business_name: String(b.business_name ?? ''),
+          extra_links: Array.isArray(b.extra_links) ? b.extra_links.map(String).slice(0, 5) : [],
+          country: String(b.country ?? ''),
+          niche: String(b.niche ?? ''),
+          what_you_saw: String(b.what_you_saw ?? ''),
+          published_date: b.published_date ? String(b.published_date) : undefined,
+        },
+        { actor: req.palUser?.email ?? 'unknown', source: 'founder_capture' }
+      );
+      res.json(result);
+    } catch (err) {
+      sendDiscoveryError(res, err);
+    }
+  });
+
+  app.post('/api/discovery/run', async (req, res) => {
+    const b = req.body ?? {};
+    const connector = discoveryConnectors[String(b.connector ?? '')];
+    if (!connector || !connector.status().active) {
+      res.status(400).json({ error: 'That connector is not switched on.' });
+      return;
+    }
+    try {
+      const query = { niche: String(b.niche ?? ''), country: String(b.country ?? ''), city: b.city ? String(b.city) : undefined };
+      const items = await connector.discover(query);
+      let added = 0;
+      let duplicates = 0;
+      const errors: string[] = [];
+      for (const item of items) {
+        try {
+          const r = await captureBusiness(
+            {
+              link: item.source_url,
+              business_name: item.business_name,
+              extra_links: item.identity_links,
+              country: query.country,
+              niche: query.niche,
+              what_you_saw: item.excerpt,
+              published_date: item.published_date,
+            },
+            { actor: `connector:${connector.id}`, source: connector.id }
+          );
+          if (r.is_new_business) added++;
+          else duplicates++;
+        } catch (err) {
+          errors.push(`${item.business_name}: ${err instanceof Error ? err.message : String(err)}`);
+        }
+      }
+      res.json({ found: items.length, added, duplicates, errors: errors.slice(0, 5) });
+    } catch (err) {
+      sendDiscoveryError(res, err);
+    }
   });
 
   // 1. Single Prospect SSE endpoint

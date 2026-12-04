@@ -74,6 +74,11 @@ export const COLLECTIONS = {
       niche: req(40, { pattern: /^[a-z][a-z0-9_]*$/ }),
       identity_status: req(20, { enum: ['unverified', 'probable', 'verified', 'rejected'] }),
       canonical_social_links: list(10, 2048),
+      // Duplicate detection: "domain:x.ug", "instagram:handle" … (never the name).
+      identity_keys: list(20, 200),
+      // Lower-case name, used only to warn about *possible* duplicates.
+      name_key: str(160),
+      source: str(40),
     },
   },
   contacts: {
