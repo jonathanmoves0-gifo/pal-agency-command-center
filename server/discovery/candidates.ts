@@ -136,3 +136,18 @@ export async function confirmCandidate(
   );
   return result;
 }
+
+/** Counts for the dashboard, straight from the database. */
+export async function dashboardCounts(): Promise<{ leads_total: number; to_review: number; evidence_total: number }> {
+  const db = await getDb();
+  const [leads, review, evidence] = await Promise.all([
+    db.collection('businesses').count().get(),
+    db.collection('discovery_candidates').where('reviewer_decision', '==', 'pending').count().get(),
+    db.collection('evidence_records').count().get(),
+  ]);
+  return {
+    leads_total: leads.data().count,
+    to_review: review.data().count,
+    evidence_total: evidence.data().count,
+  };
+}

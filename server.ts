@@ -29,7 +29,7 @@ import { connectorStatuses, type DiscoveryConnector } from './server/discovery/c
 import { YouTubeConnector } from './server/discovery/youtube';
 import { SocialSearchConnector } from './server/discovery/socialSearch';
 import { GoogleMapsConnector } from './server/discovery/googleMaps';
-import { confirmCandidate, pendingCandidates, rejectCandidate, saveCandidates } from './server/discovery/candidates';
+import { confirmCandidate, dashboardCounts, pendingCandidates, rejectCandidate, saveCandidates } from './server/discovery/candidates';
 import { SchemaError } from './server/firestore/db';
 import { ApolloClient, lookupBusinessOnApollo } from './server/enrichment/apollo';
 import firebaseConfig from './firebase-applet-config.json' with { type: 'json' };
@@ -213,9 +213,10 @@ async function startServer() {
     res.json({ connectors: connectorStatuses(Object.values(discoveryConnectors)), apollo: apollo.active });
   });
 
-  app.get('/api/discovery/recent', async (_req, res) => {
+  app.get('/api/discovery/recent', async (req, res) => {
+    const limit = Math.min(Math.max(Number(req.query.limit) || 25, 1), 100);
     try {
-      res.json({ businesses: await recentBusinesses(25) });
+      res.json({ businesses: await recentBusinesses(limit) });
     } catch (err) {
       sendDiscoveryError(res, err);
     }
@@ -295,6 +296,22 @@ async function startServer() {
     }
     try {
       res.json(await lookupBusinessOnApollo(String(req.params.id), { client: apollo }));
+    } catch (err) {
+      sendDiscoveryError(res, err);
+    }
+  });
+
+  // Dashboard numbers. Everything here is counted from PAL's own database.
+  app.get('/api/dashboard/summary', async (_req, res) => {
+    try {
+      const statuses = connectorStatuses(Object.values(discoveryConnectors));
+      res.json({
+        ...(await dashboardCounts()),
+        budget: await budgetGuard.status(),
+        connectors_on: statuses.filter((c) => c.active).length,
+        connectors_total: statuses.length,
+        apollo: apollo.active,
+      });
     } catch (err) {
       sendDiscoveryError(res, err);
     }

@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import type { User } from 'firebase/auth';
-import { signInWithGoogle, signOut, watchUser } from '../auth/firebaseClient';
+import { signInWithGoogle, watchUser } from '../auth/firebaseClient';
 
 /** Shows a sign-in screen until a user is signed in, then renders the app. */
 export function AuthGate({ children }: { children: ReactNode }) {
@@ -34,7 +34,7 @@ export function AuthGate({ children }: { children: ReactNode }) {
     return (
       <div className="min-h-screen flex items-center justify-center bg-[#F8FAFC] px-4">
         <div className="w-full max-w-sm rounded-2xl border border-[#E2E8F0] bg-white p-8 shadow-sm">
-          <h1 className="text-lg font-semibold text-[#0F172A]">PAL Command Center</h1>
+          <h1 className="text-lg font-semibold text-[#0F172A]">PAL</h1>
           <p className="mt-2 text-sm text-[#475569]">Sign in with the Google account PAL has approved.</p>
           <button
             type="button"
@@ -50,15 +50,5 @@ export function AuthGate({ children }: { children: ReactNode }) {
     );
   }
 
-  return (
-    <>
-      <div className="flex items-center justify-end gap-3 bg-white px-4 py-1.5 text-xs text-[#475569] border-b border-[#E2E8F0]">
-        <span>{user.email}</span>
-        <button type="button" onClick={() => void signOut()} className="underline hover:text-[#0F172A]">
-          Sign out
-        </button>
-      </div>
-      {children}
-    </>
-  );
+  return <>{children}</>;
 }

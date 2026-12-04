@@ -8,7 +8,7 @@ import assert from 'node:assert/strict';
 import { initializeApp, getApps } from 'firebase-admin/app';
 import { getFirestore } from 'firebase-admin/firestore';
 import { setDbForTesting } from '../../server/firestore/db';
-import { candidateId, confirmCandidate, pendingCandidates, rejectCandidate, saveCandidates } from '../../server/discovery/candidates';
+import { candidateId, confirmCandidate, dashboardCounts, pendingCandidates, rejectCandidate, saveCandidates } from '../../server/discovery/candidates';
 import { CaptureError } from '../../server/discovery/capture';
 
 assert.ok(process.env.FIRESTORE_EMULATOR_HOST, 'run through `npm run test:firestore`');
@@ -72,4 +72,11 @@ test('rejecting a post removes it from the list and stores nothing', async () =>
   await rejectCandidate(candidateId(redditPost), 'owner@pal.example');
   assert.equal((await pendingCandidates()).length, 0);
   assert.equal((await db.collection('businesses').get()).size, before);
+});
+
+test('dashboard counts come straight from the database', async () => {
+  const counts = await dashboardCounts();
+  assert.equal(counts.leads_total, (await db.collection('businesses').get()).size);
+  assert.equal(counts.to_review, 0);
+  assert.equal(counts.evidence_total, (await db.collection('evidence_records').get()).size);
 });
