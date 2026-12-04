@@ -640,6 +640,21 @@ export interface AuditedBusinessData {
   decisionMakers: DecisionMakerMatch[];
   audit: WebsiteAuditSummary;
   sources: GroundingSource[];
+  /** Social profile links found on the business's own pages (official links, v4.4 identity). */
+  socialLinks: string[];
+}
+
+const SOCIAL_LINK_RE = /href=["'](https?:\/\/(?:www\.|m\.)?(?:instagram\.com|facebook\.com|fb\.com|tiktok\.com|linkedin\.com|youtube\.com|x\.com|twitter\.com)\/[^"'#?\s]+)/gi;
+
+/** Social profile links in a page's HTML (share buttons excluded). */
+export function extractSocialLinksFromHtml(html: string): string[] {
+  const out = new Set<string>();
+  for (const m of html.matchAll(SOCIAL_LINK_RE)) {
+    const url = m[1];
+    if (/\/(sharer|share|intent|dialog)\b/i.test(url)) continue;
+    out.add(url.replace(/\/+$/, ''));
+  }
+  return [...out].slice(0, 20);
 }
 
 export async function auditBusinessWebsite(opts: {
@@ -675,6 +690,7 @@ export async function auditBusinessWebsite(opts: {
       whatsappNumbers: initialWa,
       hasDirectWhatsAppLink: Boolean(opts.preFoundDirectWhatsApp || initialWa.length > 0),
       decisionMakers: initialDecisionMakers,
+      socialLinks: [],
       audit: {
         reachable: false,
         has_ssl: false,
@@ -739,8 +755,9 @@ export async function auditBusinessWebsite(opts: {
   const combinedWa = new Set<string>(initialWa);
   const decisionMakers: DecisionMakerMatch[] = [...initialDecisionMakers];
   let hasDirectWhatsAppLink = Boolean(opts.preFoundDirectWhatsApp || initialWa.length > 0);
-
+  const socialLinks = new Set<string>();
   const mergePageData = (html: string, pageUrl: string) => {
+    for (const l of extractSocialLinksFromHtml(html)) socialLinks.add(l);
     for (const e of extractEmailsFromHtml(html)) combinedEmails.add(e);
     const contacts = extractPhonesAndWhatsAppFromHtml(html);
     if (contacts.hasDirectWhatsAppLink) hasDirectWhatsAppLink = true;
@@ -862,6 +879,7 @@ export async function auditBusinessWebsite(opts: {
     decisionMakers: decisionMakers.slice(0, 3),
     audit,
     sources,
+    socialLinks: [...socialLinks].slice(0, 20),
   };
 }
 

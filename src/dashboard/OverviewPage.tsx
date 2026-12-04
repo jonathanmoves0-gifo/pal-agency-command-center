@@ -7,6 +7,7 @@ export function OverviewPage({ data, go }: PageProps) {
   const budget = s?.budget;
   const pct = budget && budget.cap_usd > 0 ? Math.min(100, (budget.spent_usd / budget.cap_usd) * 100) : 0;
   const recent = data.leads.slice(0, 5);
+  const qualified = data.leads.filter((l) => l.score?.gates_passed && l.score.band !== 'Rejected' && l.status !== 'rejected').length;
 
   return (
     <div className="space-y-6">
@@ -18,7 +19,7 @@ export function OverviewPage({ data, go }: PageProps) {
           value={budget ? `$${budget.spent_usd.toFixed(2)}` : '—'}
           hint={budget ? `of $${budget.cap_usd.toFixed(2)} cap (estimated)` : undefined}
         />
-        <Stat label="Sources on" value={s ? `${s.connectors_on} / ${s.connectors_total}` : '—'} hint="See Connections" />
+        <Stat label="Passed checks" value={s ? qualified : '—'} hint="Real, current problem, reachable" />
       </div>
 
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">

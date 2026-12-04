@@ -1,0 +1,342 @@
+/**
+ * Phase 3 verification run for one business (v4.4):
+ *   1. Website check (honest crawler): booking tools, chat, public contact
+ *      routes, a named owner/manager, and the social links the business
+ *      publishes itself.
+ *   2. Identity resolution: website ↔ social profile links.
+ *   3. Evidence classifier → signals with expiry.
+ *   4. Gates + 100-point score with a reason for every point → lead_scores.
+ * Approval is refused while any gate fails.
+ */
+import { createHash, randomUUID } from 'crypto';
+import { getCountryProfile, getIndustryProfile } from '../../src/config/profiles';
+import { parseLink } from '../../src/discovery/links';
+import { auditBusinessWebsite, type AuditedBusinessData } from '../webCrawler';
+import { createRecord, getDb, getRecord, updateRecord } from '../firestore/db';
+import { CaptureError } from '../discovery/capture';
+import { classifyEvidence, expiryDate, type SignalCategory } from './classifier';
+import { MODEL_VERSION, scoreLead, type ScoreInput, type ScoreResult, type ScoreSignal } from './score';
+
+type Audit = (opts: { domain: string; businessName?: string; regionHint?: string }) => Promise<AuditedBusinessData>;
+
+const toDate = (v: unknown): Date | null => {
+  if (!v) return null;
+  if (v instanceof Date) return v;
+  if (typeof (v as { toDate?: () => Date }).toDate === 'function') return (v as { toDate: () => Date }).toDate();
+  const d = new Date(String(v));
+  return Number.isNaN(d.getTime()) ? null : d;
+};
+
+const shortId = (prefix: string, ...parts: string[]) =>
+  `${prefix}_${createHash('sha1').update(parts.join('|')).digest('hex').slice(0, 24)}`;
+
+export interface VerifyResult {
+  business_id: string;
+  identity_status: ScoreInput['identity']['status'];
+  score: ScoreResult;
+  score_id: string;
+  website_checked: boolean;
+}
+
+export async function verifyBusiness(
+  businessId: string,
+  opts: { actor: string; now?: Date; audit?: Audit } = { actor: 'system' }
+): Promise<VerifyResult> {
+  const now = opts.now ?? new Date();
+  const db = await getDb();
+  const biz = await getRecord('businesses', businessId);
+  if (!biz) throw new CaptureError('That business is not in PAL.');
+
+  const country = getCountryProfile(String(biz.country));
+  const industry = getIndustryProfile(String(biz.niche));
+  const domain = String(biz.normalised_domain ?? '');
+  let keys: string[] = (biz.identity_keys as string[]) ?? [];
+  let links: string[] = (biz.canonical_social_links as string[]) ?? [];
+
+  // 1. Website check.
+  let site: AuditedBusinessData | null = null;
+  if (domain) {
+    const audit = opts.audit ?? ((o) => auditBusinessWebsite(o));
+    try {
+      site = await audit({ domain, businessName: String(biz.name), regionHint: [biz.city, country?.name].filter(Boolean).join(' ') });
+    } catch {
+      site = null;
+    }
+  }
+  const reachable = Boolean(site?.audit.reachable);
+
+  // 2. Identity: social profiles the business links to from its own website.
+  let identity: ScoreInput['identity'];
+  const siteKeys = new Map<string, string>();
+  for (const url of site?.socialLinks ?? []) {
+    try {
+      const p = parseLink(url);
+      for (const k of p.identityKeys) if (!k.startsWith('domain:')) siteKeys.set(k, p.profileUrl ?? url);
+    } catch {
+      /* not a usable link */
+    }
+  }
+  const confirmed = [...siteKeys.keys()].filter((k) => keys.includes(k));
+  if (reachable && confirmed.length) {
+    identity = { status: 'verified', reason: `Their website ${domain} links to the same ${confirmed.map((k) => k.replace(':', ' @')).join(', ')} PAL found.` };
+  } else if (reachable) {
+    identity = { status: 'probable', reason: `Their website ${domain} is live, but it does not link to the social profile PAL found, so the two are not proven to match.` };
+  } else if (keys.some((k) => k.startsWith('maps:'))) {
+    identity = { status: 'probable', reason: 'Listed on Google Maps as a business at a real address.' };
+  } else if (new Set(keys.map((k) => k.split(':')[0])).size >= 2) {
+    identity = { status: 'probable', reason: `You linked ${keys.length} accounts to this business by hand; no website confirms them yet.` };
+  } else {
+    identity = {
+      status: 'unverified',
+      reason: domain
+        ? `Website ${domain} could not be checked${site?.audit.error_note ? ` (${site.audit.error_note})` : ''}, and only one link is known.`
+        : 'Only one link is known. Add their website or another profile to confirm who they are.',
+    };
+  }
+
+  // Officially linked accounts (website → profile) become identity keys, unless
+  // another business in PAL already owns them (then a human decides).
+  const newKeys: string[] = [];
+  for (const [k, url] of siteKeys) {
+    if (keys.includes(k)) continue;
+    const clash = await db.collection('businesses').where('identity_keys', 'array-contains', k).limit(1).get();
+    if (!clash.empty) continue;
+    newKeys.push(k);
+    if (!links.includes(url)) links = [...links, url];
+    const platform = k.split(':')[0];
+    try {
+      await createRecord(
+        'social_profiles',
+        `${platform}_${k.split(':')[1]}`.replace(/[^A-Za-z0-9_-]/g, '-').slice(0, 128),
+        { status: 'active', business_id: businessId, platform, url, how_linked: 'website_link' },
+        { now }
+      );
+    } catch {
+      /* already stored */
+    }
+  }
+  keys = [...keys, ...newKeys].slice(0, 20);
+
+  // Decision-maker named on their own website (never guessed).
+  const dm = site?.decisionMakers.find((d) => d.name && /^https?:\/\//.test(d.source)) ?? null;
+  if (dm) {
+    try {
+      await createRecord(
+        'contacts',
+        shortId('ct', businessId, dm.name.toLowerCase()),
+        { status: 'found', business_id: businessId, name: dm.name.slice(0, 120), role: (dm.role || '').slice(0, 120), source_url: dm.source, verified_date: now, channel_types: [] },
+        { now }
+      );
+    } catch {
+      /* already stored */
+    }
+  }
+  const storedContacts = await db.collection('contacts').where('business_id', '==', businessId).limit(5).get();
+  const contactDoc = storedContacts.docs.map((d) => d.data()).find((c) => c.name);
+  const decisionMaker = contactDoc ? { name: String(contactDoc.name), role: String(contactDoc.role ?? ''), source: String(contactDoc.source_url) } : null;
+
+  // 3. Evidence → signals.
+  const evSnap = await db.collection('evidence_records').where('business_id', '==', businessId).limit(50).get();
+  const signals: ScoreSignal[] = [];
+  let staffCount: number | undefined;
+  for (const doc of evSnap.docs) {
+    const ev = doc.data();
+    const excerpt = String(ev.excerpt ?? '');
+    if (ev.platform === 'apollo') {
+      const m = excerpt.match(/about (\d+) staff/);
+      if (m) staffCount = Number(m[1]);
+      continue; // third-party company data is not a problem signal
+    }
+    const c = classifyEvidence(excerpt);
+    if (!c) continue;
+    const date = toDate(ev.published_date) ?? toDate(ev.observed_date) ?? now;
+    const expiry = expiryDate(c.category, date);
+    try {
+      await createRecord(
+        'signals',
+        `sig_${doc.id}`.slice(0, 128),
+        { status: 'active', business_id: businessId, evidence_ids: [doc.id], category: c.category, confidence: c.confidence, expiry_date: expiry, reviewer_decision: 'pending' },
+        { now }
+      );
+    } catch {
+      /* classified before */
+    }
+    signals.push({ category: c.category as SignalCategory, confidence: c.confidence, date, expiry, excerpt, source_url: String(ev.source_url), platform: String(ev.platform) });
+  }
+
+  // 4. Score.
+  const score = scoreLead({
+    now,
+    country: String(biz.country),
+    nicheActive: Boolean(industry?.active),
+    nicheName: industry?.name ?? String(biz.niche),
+    identity,
+    signals,
+    website: site && domain
+      ? {
+          url: site.audit.checked_urls[0] ?? `https://${domain}`,
+          reachable,
+          has_booking_tool: site.audit.has_booking_tool,
+          booking_tools: site.audit.booking_tools_found,
+          has_live_chat: site.audit.has_live_chat,
+        }
+      : null,
+    hasDomain: Boolean(domain),
+    decisionMaker,
+    routes: {
+      emails: site?.emails ?? [],
+      whatsappShown: Boolean(site?.hasDirectWhatsAppLink),
+      instagram: keys.some((k) => k.startsWith('instagram:')),
+      facebook: keys.some((k) => k.startsWith('facebook:')),
+      linkedin: keys.some((k) => k.startsWith('linkedin:')),
+    },
+    staffCount,
+  });
+
+  const scoreId = `score_${randomUUID().replace(/-/g, '').slice(0, 20)}`;
+  const gateText = (g: { pass: boolean; reason: string }) => `${g.pass ? 'pass' : 'fail'}: ${g.reason}`.slice(0, 500);
+  await createRecord(
+    'lead_scores',
+    scoreId,
+    {
+      status: 'scored',
+      business_id: businessId,
+      pain: score.pain,
+      freshness: score.freshness,
+      solution_fit: score.solution_fit,
+      decision_maker: score.decision_maker,
+      contact: score.contact,
+      commercial: score.commercial,
+      total: score.total,
+      band: score.band,
+      gate_results: {
+        identity: gateText(score.gates.identity),
+        evidence: gateText(score.gates.evidence),
+        contact_route: gateText(score.gates.contact_route),
+      },
+      explanations: score.explanations,
+      model_version: MODEL_VERSION,
+    },
+    { now }
+  );
+
+  const founderDecided = biz.status === 'approved' || biz.status === 'rejected';
+  await updateRecord(
+    'businesses',
+    businessId,
+    {
+      identity_status: identity.status,
+      identity_keys: keys,
+      canonical_social_links: links.slice(0, 10),
+      ...(founderDecided ? {} : { status: score.gates_passed ? 'qualified' : 'blocked' }),
+    },
+    { actor: opts.actor, now }
+  );
+
+  return { business_id: businessId, identity_status: identity.status, score, score_id: scoreId, website_checked: reachable };
+}
+
+export interface LatestScore {
+  id: string;
+  total: number;
+  band: string;
+  pain: number;
+  freshness: number;
+  solution_fit: number;
+  decision_maker: number;
+  contact: number;
+  commercial: number;
+  gate_results: Record<string, string>;
+  explanations: Record<string, string>;
+  created: string;
+  model_version: string;
+}
+
+export async function latestScore(businessId: string): Promise<LatestScore | null> {
+  const db = await getDb();
+  const snap = await db.collection('lead_scores').where('business_id', '==', businessId).limit(50).get();
+  if (snap.empty) return null;
+  const docs = snap.docs.map((d) => ({ id: d.id, ...d.data() }) as Record<string, unknown> & { id: string });
+  docs.sort((a, b) => (toDate(b.created)?.getTime() ?? 0) - (toDate(a.created)?.getTime() ?? 0));
+  const s = docs[0];
+  return {
+    id: s.id,
+    total: Number(s.total),
+    band: String(s.band),
+    pain: Number(s.pain),
+    freshness: Number(s.freshness),
+    solution_fit: Number(s.solution_fit),
+    decision_maker: Number(s.decision_maker),
+    contact: Number(s.contact),
+    commercial: Number(s.commercial),
+    gate_results: (s.gate_results as Record<string, string>) ?? {},
+    explanations: (s.explanations as Record<string, string>) ?? {},
+    created: toDate(s.created)?.toISOString() ?? '',
+    model_version: String(s.model_version),
+  };
+}
+
+/** v4.4 Phase 3 gate: failed verification blocks approval. */
+export async function decideLead(businessId: string, decision: 'approved' | 'rejected', actor: string, now?: Date) {
+  const biz = await getRecord('businesses', businessId);
+  if (!biz) throw new CaptureError('That business is not in PAL.');
+  if (decision === 'approved') {
+    const s = await latestScore(businessId);
+    if (!s) throw new CaptureError('Check this lead first. PAL approves only leads that passed verification.');
+    const failed = Object.entries(s.gate_results).filter(([, v]) => v.startsWith('fail'));
+    if (failed.length || s.band === 'Rejected') {
+      throw new CaptureError(
+        `Approval blocked: this lead failed ${failed.map(([k]) => k.replace('_', ' ')).join(', ') || 'scoring (under 50 points)'}. Fix that first.`
+      );
+    }
+  }
+  await updateRecord('businesses', businessId, { status: decision }, { actor, now });
+}
+
+/** Full picture of one lead for the dashboard. */
+export async function leadDetail(businessId: string) {
+  const db = await getDb();
+  const biz = await getRecord('businesses', businessId);
+  if (!biz) throw new CaptureError('That business is not in PAL.');
+  const [ev, sig, contacts, score] = await Promise.all([
+    db.collection('evidence_records').where('business_id', '==', businessId).limit(50).get(),
+    db.collection('signals').where('business_id', '==', businessId).limit(50).get(),
+    db.collection('contacts').where('business_id', '==', businessId).limit(10).get(),
+    latestScore(businessId),
+  ]);
+  return {
+    business: {
+      id: businessId,
+      name: String(biz.name),
+      country: String(biz.country),
+      niche: String(biz.niche),
+      domain: String(biz.normalised_domain ?? ''),
+      status: String(biz.status),
+      identity_status: String(biz.identity_status),
+      links: (biz.canonical_social_links as string[]) ?? [],
+    },
+    evidence: ev.docs
+      .map((d) => {
+        const x = d.data();
+        return {
+          id: d.id,
+          source_url: String(x.source_url),
+          platform: String(x.platform),
+          excerpt: String(x.excerpt),
+          kind: String(x.kind),
+          observed_date: toDate(x.observed_date)?.toISOString() ?? null,
+          published_date: toDate(x.published_date)?.toISOString() ?? null,
+        };
+      })
+      .sort((a, b) => String(b.observed_date).localeCompare(String(a.observed_date))),
+    signals: sig.docs.map((d) => {
+      const x = d.data();
+      return { id: d.id, category: String(x.category), confidence: Number(x.confidence), expiry_date: toDate(x.expiry_date)?.toISOString() ?? null, evidence_ids: x.evidence_ids as string[] };
+    }),
+    contacts: contacts.docs.map((d) => {
+      const x = d.data();
+      return { name: String(x.name ?? ''), role: String(x.role ?? ''), source_url: String(x.source_url) };
+    }),
+    score,
+  };
+}

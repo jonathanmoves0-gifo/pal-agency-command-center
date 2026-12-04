@@ -41,8 +41,34 @@ export interface Lead {
   niche: string;
   domain?: string;
   identity_status: string;
+  status?: string;
   created: string;
   latest_evidence: Evidence | null;
+  score: { total: number; band: string; gates_passed: boolean } | null;
+}
+
+export interface LeadScore {
+  id: string;
+  total: number;
+  band: string;
+  pain: number;
+  freshness: number;
+  solution_fit: number;
+  decision_maker: number;
+  contact: number;
+  commercial: number;
+  gate_results: Record<string, string>;
+  explanations: Record<string, string>;
+  created: string;
+  model_version: string;
+}
+
+export interface LeadDetail {
+  business: { id: string; name: string; country: string; niche: string; domain: string; status: string; identity_status: string; links: string[] };
+  evidence: Array<{ id: string; source_url: string; platform: string; excerpt: string; kind: string; observed_date: string | null; published_date: string | null }>;
+  signals: Array<{ id: string; category: string; confidence: number; expiry_date: string | null; evidence_ids: string[] }>;
+  contacts: Array<{ name: string; role: string; source_url: string }>;
+  score: LeadScore | null;
 }
 
 export interface Candidate {
@@ -106,5 +132,8 @@ export const api = {
   confirm: async (id: string, business_name: string, extra_link: string) =>
     readJson<CaptureResult>(await post(`/api/discovery/candidates/${id}/confirm`, { business_name, extra_link })),
   reject: async (id: string) => readJson<{ ok: boolean }>(await post(`/api/discovery/candidates/${id}/reject`)),
+  verify: async (id: string) => readJson<{ identity_status: string; website_checked: boolean; score: { total: number; band: string; gates_passed: boolean } }>(await post(`/api/leads/${id}/verify`)),
+  detail: async (id: string) => readJson<LeadDetail>(await authFetch(`/api/leads/${id}`)),
+  decide: async (id: string, decision: 'approved' | 'rejected') => readJson<{ ok: boolean }>(await post(`/api/leads/${id}/decision`, { decision })),
   apollo: async (id: string) => readJson<{ found: boolean; summary: string }>(await post(`/api/leads/${id}/apollo`)),
 };

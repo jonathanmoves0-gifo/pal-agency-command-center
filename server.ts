@@ -32,6 +32,7 @@ import { GoogleMapsConnector } from './server/discovery/googleMaps';
 import { confirmCandidate, dashboardCounts, pendingCandidates, rejectCandidate, saveCandidates } from './server/discovery/candidates';
 import { SchemaError } from './server/firestore/db';
 import { ApolloClient, lookupBusinessOnApollo } from './server/enrichment/apollo';
+import { decideLead, latestScore, leadDetail, verifyBusiness } from './server/verification/verify';
 import firebaseConfig from './firebase-applet-config.json' with { type: 'json' };
 
 const __filename = fileURLToPath(import.meta.url);
@@ -216,7 +217,14 @@ async function startServer() {
   app.get('/api/discovery/recent', async (req, res) => {
     const limit = Math.min(Math.max(Number(req.query.limit) || 25, 1), 100);
     try {
-      res.json({ businesses: await recentBusinesses(limit) });
+      const businesses = await recentBusinesses(limit);
+      const withScores = await Promise.all(
+        businesses.map(async (b) => {
+          const s = await latestScore(b.id);
+          return { ...b, score: s ? { total: s.total, band: s.band, gates_passed: !Object.values(s.gate_results).some((v) => v.startsWith('fail')) } : null };
+        })
+      );
+      res.json({ businesses: withScores });
     } catch (err) {
       sendDiscoveryError(res, err);
     }
@@ -237,6 +245,7 @@ async function startServer() {
         },
         { actor: req.palUser?.email ?? 'unknown', source: 'founder_capture' }
       );
+      void verifyBusiness(result.business_id, { actor: 'system:auto-check' }).catch(() => undefined);
       res.json(result);
     } catch (err) {
       sendDiscoveryError(res, err);
@@ -288,6 +297,39 @@ async function startServer() {
     }
   });
 
+  // Phase 3: verify and score one lead (website check, identity, signals, gates, 100 points).
+  app.post('/api/leads/:id/verify', async (req, res) => {
+    try {
+      const r = await verifyBusiness(String(req.params.id), { actor: req.palUser?.email ?? 'unknown' });
+      res.json(r);
+    } catch (err) {
+      sendDiscoveryError(res, err);
+    }
+  });
+
+  app.get('/api/leads/:id', async (req, res) => {
+    try {
+      res.json(await leadDetail(String(req.params.id)));
+    } catch (err) {
+      sendDiscoveryError(res, err);
+    }
+  });
+
+  // Founder decision. Approval is refused while any verification gate fails.
+  app.post('/api/leads/:id/decision', async (req, res) => {
+    const decision = String(req.body?.decision ?? '');
+    if (decision !== 'approved' && decision !== 'rejected') {
+      res.status(400).json({ error: 'Decision must be approved or rejected.' });
+      return;
+    }
+    try {
+      await decideLead(String(req.params.id), decision, req.palUser?.email ?? 'unknown');
+      res.json({ ok: true, status: decision });
+    } catch (err) {
+      sendDiscoveryError(res, err);
+    }
+  });
+
   // Apollo company lookup for a saved business (free plan: company data only).
   app.post('/api/leads/:id/apollo', async (req, res) => {
     if (!apollo.active) {
@@ -333,6 +375,8 @@ async function startServer() {
         { business_name: String(b.business_name ?? ''), extra_link: b.extra_link ? String(b.extra_link) : undefined },
         req.palUser?.email ?? 'unknown'
       );
+      // Check and score the new lead straight away (website, identity, signals, gates).
+      void verifyBusiness(result.business_id, { actor: 'system:auto-check' }).catch(() => undefined);
       res.json(result);
     } catch (err) {
       sendDiscoveryError(res, err);
