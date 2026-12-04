@@ -4,7 +4,8 @@
  * as access is approved, with no redesign.
  *
  * Priority order (v4.4): Tier 1 Instagram, Facebook, TikTok, LinkedIn;
- * Tier 2 Reddit, YouTube, X; maps last, only to confirm addresses.
+ * Tier 2 Reddit, YouTube, X; maps last, only to confirm addresses or as a
+ * fallback when social discovery falls short.
  */
 
 export interface DiscoveryQuery {
@@ -26,6 +27,10 @@ export interface DiscoveredItem {
   identity_links: string[];
   excerpt: string;
   published_date?: string;
+  /** Platform of source_url, when the connector knows it. */
+  platform?: string;
+  /** The search that found it, for the review list. */
+  query?: string;
 }
 
 export interface ConnectorStatus {
@@ -41,6 +46,11 @@ export interface DiscoveryConnector {
   id: string;
   status(): ConnectorStatus;
   discover(query: DiscoveryQuery, signal?: AbortSignal): Promise<DiscoveredItem[]>;
+  /**
+   * True when results must wait for Jonathan to confirm them before they
+   * become evidence (v4.4: web search finds posts; Jonathan confirms each).
+   */
+  reviewFirst?: boolean;
 }
 
 /** Platforms not yet switched on, and what each one needs (v4.4 Step 2). */

@@ -90,7 +90,11 @@ export function parseLink(raw: string): ParsedLink {
   const url = u.toString();
 
   if (isMapsUrl(u)) {
-    return { url, platform: 'maps', kind: 'post', identityKeys: [] };
+    // A Google place ID is Google's own identifier for one business listing,
+    // so it can identify the business. Names in maps URLs never do.
+    const placeId = u.searchParams.get('query_place_id') ?? '';
+    const keys = /^[A-Za-z0-9_-]{10,200}$/.test(placeId) ? [`maps:${placeId}`] : [];
+    return { url, platform: 'maps', kind: 'post', identityKeys: keys };
   }
 
   const platform = socialPlatform(u.hostname);

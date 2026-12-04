@@ -26,6 +26,22 @@ interface CaptureResult {
   possible_duplicates: Array<{ id: string; name: string }>;
 }
 
+interface Candidate {
+  id: string;
+  connector: string;
+  platform: string;
+  url: string;
+  title: string;
+  snippet: string;
+}
+
+/** Search buttons, in v4.4 priority order: social first, maps last. */
+const SEARCHES: Array<{ id: string; label: string; primary?: boolean; fallback?: boolean }> = [
+  { id: 'social_search', label: 'Find posts on social media', primary: true },
+  { id: 'youtube', label: 'Find on YouTube' },
+  { id: 'google_maps', label: 'Google Maps (fallback only)', fallback: true },
+];
+
 const countries = activeCountries();
 const industries = activeIndustries();
 
@@ -49,8 +65,9 @@ export function LeadCapturePanel() {
   const [connectors, setConnectors] = useState<ConnectorStatus[]>([]);
   const [recent, setRecent] = useState<RecentBusiness[]>([]);
   const [recentError, setRecentError] = useState<string | null>(null);
-  const [ytCity, setYtCity] = useState('');
-  const [ytBusy, setYtBusy] = useState(false);
+  const [city, setCity] = useState('');
+  const [searching, setSearching] = useState<string | null>(null);
+  const [candidates, setCandidates] = useState<Candidate[]>([]);
 
   const loadRecent = useCallback(async () => {
     try {
@@ -62,13 +79,23 @@ export function LeadCapturePanel() {
     }
   }, []);
 
+  const loadCandidates = useCallback(async () => {
+    try {
+      const data = await readJson<{ candidates: Candidate[] }>(await authFetch('/api/discovery/candidates'));
+      setCandidates(data.candidates);
+    } catch {
+      setCandidates([]);
+    }
+  }, []);
+
   useEffect(() => {
     void loadRecent();
+    void loadCandidates();
     void authFetch('/api/discovery/connectors')
       .then((r) => readJson<{ connectors: ConnectorStatus[] }>(r))
       .then((d) => setConnectors(d.connectors))
       .catch(() => setConnectors([]));
-  }, [loadRecent]);
+  }, [loadRecent, loadCandidates]);
 
   const handleCapture = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -108,29 +135,39 @@ export function LeadCapturePanel() {
     }
   };
 
-  const youtube = connectors.find((c) => c.id === 'youtube');
+  const activeSearches = SEARCHES.filter((x) => connectors.some((c) => c.id === x.id && c.active));
 
-  const handleYouTube = async () => {
-    setYtBusy(true);
+  const handleSearch = async (connectorId: string, label: string) => {
+    setSearching(connectorId);
     setMessage(null);
     try {
-      const r = await readJson<{ found: number; added: number; duplicates: number }>(
+      const r = await readJson<{ found: number; added?: number; duplicates?: number; to_review?: number; already_seen?: number }>(
         await authFetch('/api/discovery/run', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ connector: 'youtube', country, niche, city: ytCity }),
+          body: JSON.stringify({ connector: connectorId, country, niche, city }),
         })
       );
       setMessage({
         kind: 'ok',
-        text: `YouTube: found ${r.found}, added ${r.added} new ${r.added === 1 ? 'business' : 'businesses'}, ${r.duplicates} already in PAL.`,
+        text:
+          r.to_review !== undefined
+            ? `${label}: found ${r.found} posts. ${r.to_review} new to review below${r.already_seen ? `, ${r.already_seen} seen before` : ''}.`
+            : `${label}: found ${r.found}, added ${r.added} new ${r.added === 1 ? 'business' : 'businesses'}, ${r.duplicates} already in PAL.`,
       });
       void loadRecent();
+      void loadCandidates();
     } catch (err) {
       setMessage({ kind: 'error', text: err instanceof Error ? err.message : String(err) });
     } finally {
-      setYtBusy(false);
+      setSearching(null);
     }
+  };
+
+  const onReviewed = (text: string) => {
+    setMessage({ kind: 'ok', text });
+    void loadRecent();
+    void loadCandidates();
   };
 
   const input =
@@ -188,15 +225,35 @@ export function LeadCapturePanel() {
         </div>
       </form>
 
-      {youtube?.active && (
-        <div className="flex flex-wrap items-end gap-2 border-t border-[#E2E8F0] pt-4">
-          <div className="flex-1 min-w-[160px]">
-            <label className={label} htmlFor="yt-city">Search YouTube for the niche and country above, in city (optional)</label>
-            <input id="yt-city" className={input} value={ytCity} onChange={(e) => setYtCity(e.target.value)} placeholder="Kampala" />
+      {activeSearches.length > 0 && (
+        <div className="space-y-2 border-t border-[#E2E8F0] pt-4">
+          <h3 className="text-xs font-semibold uppercase tracking-wide text-[#475569]">Search for leads</h3>
+          <p className="text-xs text-[#475569]">
+            Uses the country and niche above. Social media comes first; Google Maps is only a fallback when social search finds too few.
+          </p>
+          <div className="flex flex-wrap items-end gap-2">
+            <div className="flex-1 min-w-[160px]">
+              <label className={label} htmlFor="search-city">City (optional)</label>
+              <input id="search-city" className={input} value={city} onChange={(e) => setCity(e.target.value)} placeholder="Kampala" />
+            </div>
+            {activeSearches.map((x) => (
+              <button
+                key={x.id}
+                type="button"
+                onClick={() => void handleSearch(x.id, x.label)}
+                disabled={searching !== null}
+                className={
+                  x.primary
+                    ? 'rounded-lg bg-[#0F172A] px-4 py-2 text-sm font-medium text-white disabled:opacity-60'
+                    : x.fallback
+                      ? 'rounded-lg px-3 py-2 text-xs text-[#475569] underline disabled:opacity-60'
+                      : 'rounded-lg border border-[#0F172A] px-4 py-2 text-sm font-medium text-[#0F172A] disabled:opacity-60'
+                }
+              >
+                {searching === x.id ? 'Searching…' : x.label}
+              </button>
+            ))}
           </div>
-          <button type="button" onClick={() => void handleYouTube()} disabled={ytBusy} className="rounded-lg border border-[#0F172A] px-4 py-2 text-sm font-medium text-[#0F172A] disabled:opacity-60">
-            {ytBusy ? 'Searching…' : 'Find on YouTube'}
-          </button>
         </div>
       )}
 
@@ -208,6 +265,20 @@ export function LeadCapturePanel() {
         >
           {message.text}
         </p>
+      )}
+
+      {candidates.length > 0 && (
+        <div className="border-t border-[#E2E8F0] pt-4">
+          <h3 className="text-xs font-semibold uppercase tracking-wide text-[#475569]">Posts to review ({candidates.length})</h3>
+          <p className="mt-1 text-xs text-[#475569]">
+            Open each post. Confirm it only if a real local business posted it and it shows a problem PAL can fix. Nothing becomes a lead until you confirm it.
+          </p>
+          <ul className="mt-2 divide-y divide-[#F1F5F9]">
+            {candidates.map((cand) => (
+              <CandidateRow key={cand.id} candidate={cand} inputClass={input} onDone={onReviewed} />
+            ))}
+          </ul>
+        </div>
       )}
 
       <div className="border-t border-[#E2E8F0] pt-4">
@@ -258,5 +329,75 @@ export function LeadCapturePanel() {
         </details>
       )}
     </section>
+  );
+}
+
+function CandidateRow({
+  candidate,
+  inputClass,
+  onDone,
+}: {
+  candidate: Candidate;
+  inputClass: string;
+  onDone: (text: string) => void;
+}) {
+  const [name, setName] = useState(candidate.title === '(name not shown)' ? '' : candidate.title);
+  const [profile, setProfile] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const act = async (action: 'confirm' | 'reject') => {
+    setBusy(true);
+    setError(null);
+    try {
+      const r = await readJson<CaptureResult & { ok?: boolean }>(
+        await authFetch(`/api/discovery/candidates/${candidate.id}/${action}`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(action === 'confirm' ? { business_name: name, extra_link: profile } : {}),
+        })
+      );
+      onDone(
+        action === 'reject'
+          ? 'Post rejected.'
+          : r.is_new_business
+            ? `Confirmed. ${r.business_name} saved as a new lead with this post as evidence.`
+            : `Confirmed. ${r.business_name} was already in PAL; this post was added as evidence.`
+      );
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+      setBusy(false);
+    }
+  };
+
+  return (
+    <li className="space-y-2 py-3 text-sm">
+      <div>
+        <span className="text-xs uppercase text-[#475569]">{candidate.platform}</span>{' '}
+        <a href={candidate.url} target="_blank" rel="noreferrer noopener" className="font-medium text-[#0F172A] underline">
+          Open post
+        </a>
+        <p className="text-xs text-[#475569]">{candidate.snippet.slice(0, 240)}</p>
+      </div>
+      <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+        <input className={inputClass} value={name} onChange={(e) => setName(e.target.value)} placeholder="Business name" aria-label="Business name" />
+        <input
+          className={inputClass}
+          value={profile}
+          onChange={(e) => setProfile(e.target.value)}
+          placeholder="Their profile or website (if the post link doesn't show it)"
+          aria-label="Business profile or website"
+        />
+      </div>
+      <div className="flex gap-2">
+        <button type="button" disabled={busy || !name.trim()} onClick={() => void act('confirm')} className="rounded-lg bg-[#0F172A] px-3 py-1.5 text-xs font-medium text-white disabled:opacity-60">
+          Confirm as lead
+        </button>
+        <button type="button" disabled={busy} onClick={() => void act('reject')} className="rounded-lg border border-[#E2E8F0] px-3 py-1.5 text-xs text-[#475569] disabled:opacity-60">
+          Reject
+        </button>
+      </div>
+      {error && <p className="text-xs text-[#B91C1C]">{error}</p>}
+    </li>
   );
 }

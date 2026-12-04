@@ -105,7 +105,7 @@ test('budget guard on Firestore: cap holds under parallel calls and the total pe
   const settings = () => ({
     monthlyCapUsd: 0.05,
     killSwitch: false,
-    costPerCallUsd: { gemini: 0.01, openrouter: 0, huggingface: 0.1 },
+    costPerCallUsd: { gemini: 0.01, openrouter: 0, huggingface: 0.1, apify: 0.05 },
     groundingSurchargeUsd: 0.035,
   });
   const now = new Date('2026-07-15T00:00:00Z');

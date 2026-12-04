@@ -31,7 +31,13 @@ test('posts that do not reveal the account give no identity key', () => {
   assert.deepEqual(parseLink('https://www.facebook.com/groups/kampala/posts/1').identityKeys, []);
 });
 
-test('maps links are recognised and never used as identity', () => {
+test('maps links with a Google place ID identify the business', () => {
+  const p = parseLink('https://www.google.com/maps/search/?api=1&query=Victoria%20Dental&query_place_id=ChIJabc123XYZ_-9');
+  assert.equal(p.platform, 'maps');
+  assert.deepEqual(p.identityKeys, ['maps:ChIJabc123XYZ_-9']);
+});
+
+test('maps links without a place ID are recognised and never used as identity', () => {
   assert.equal(parseLink('https://maps.app.goo.gl/AbCd').platform, 'maps');
   assert.equal(parseLink('https://www.google.com/maps/place/Victoria+Dental').platform, 'maps');
   assert.deepEqual(parseLink('https://www.google.com/maps/place/X').identityKeys, []);

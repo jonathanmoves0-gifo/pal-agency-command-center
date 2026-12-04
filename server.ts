@@ -23,10 +23,13 @@ import { buildScoutGraph, buildSignalHunterGraph } from './server/signalGraph';
 import type { AuditedBusinessData } from './server/webCrawler';
 import { createAuthMiddleware, createFirebaseVerifier, parseAllowedEmails } from './server/auth';
 import { createRateLimiter, rateLimitMiddleware } from './server/rateLimit';
-import { budgetGuard } from './server/budgetGuard';
+import { BudgetExceededError, budgetGuard } from './server/budgetGuard';
 import { CaptureError, captureBusiness, recentBusinesses } from './server/discovery/capture';
 import { connectorStatuses, type DiscoveryConnector } from './server/discovery/connectors';
 import { YouTubeConnector } from './server/discovery/youtube';
+import { SocialSearchConnector } from './server/discovery/socialSearch';
+import { GoogleMapsConnector } from './server/discovery/googleMaps';
+import { confirmCandidate, pendingCandidates, rejectCandidate, saveCandidates } from './server/discovery/candidates';
 import { SchemaError } from './server/firestore/db';
 import firebaseConfig from './firebase-applet-config.json' with { type: 'json' };
 
@@ -182,12 +185,19 @@ async function startServer() {
 
   // Discovery (v4.4 Phase 2): founder capture, connectors, recent businesses.
   const youtube = new YouTubeConnector();
-  const discoveryConnectors: Record<string, DiscoveryConnector> = { youtube };
+  const discoveryConnectors: Record<string, DiscoveryConnector> = {
+    social_search: new SocialSearchConnector(),
+    youtube,
+    // Last resort (v4.4): only when social discovery falls short, or to confirm an address.
+    google_maps: new GoogleMapsConnector(),
+  };
 
   const sendDiscoveryError = (res: Response, err: unknown) => {
     const msg = err instanceof Error ? err.message : String(err);
     if (err instanceof CaptureError || err instanceof SchemaError) {
       res.status(400).json({ error: msg });
+    } else if (err instanceof BudgetExceededError) {
+      res.status(402).json({ error: msg });
     } else if (/default credentials|Could not load the default|ECONNREFUSED|UNAVAILABLE/i.test(msg)) {
       res.status(503).json({
         error: 'PAL\'s database is not connected on this computer yet. Run `npm run dev:emulator` for a local test database.',
@@ -240,6 +250,12 @@ async function startServer() {
     try {
       const query = { niche: String(b.niche ?? ''), country: String(b.country ?? ''), city: b.city ? String(b.city) : undefined };
       const items = await connector.discover(query);
+      if (connector.reviewFirst) {
+        // v4.4: found posts wait for Jonathan to confirm them.
+        const saved = await saveCandidates(items, { connector: connector.id, query });
+        res.json({ found: items.length, to_review: saved.added, already_seen: saved.already_seen });
+        return;
+      }
       let added = 0;
       let duplicates = 0;
       const errors: string[] = [];
@@ -264,6 +280,37 @@ async function startServer() {
         }
       }
       res.json({ found: items.length, added, duplicates, errors: errors.slice(0, 5) });
+    } catch (err) {
+      sendDiscoveryError(res, err);
+    }
+  });
+
+  app.get('/api/discovery/candidates', async (_req, res) => {
+    try {
+      res.json({ candidates: await pendingCandidates(50) });
+    } catch (err) {
+      sendDiscoveryError(res, err);
+    }
+  });
+
+  app.post('/api/discovery/candidates/:id/confirm', async (req, res) => {
+    const b = req.body ?? {};
+    try {
+      const result = await confirmCandidate(
+        String(req.params.id),
+        { business_name: String(b.business_name ?? ''), extra_link: b.extra_link ? String(b.extra_link) : undefined },
+        req.palUser?.email ?? 'unknown'
+      );
+      res.json(result);
+    } catch (err) {
+      sendDiscoveryError(res, err);
+    }
+  });
+
+  app.post('/api/discovery/candidates/:id/reject', async (req, res) => {
+    try {
+      await rejectCandidate(String(req.params.id), req.palUser?.email ?? 'unknown');
+      res.json({ ok: true });
     } catch (err) {
       sendDiscoveryError(res, err);
     }

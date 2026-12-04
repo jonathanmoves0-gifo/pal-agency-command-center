@@ -111,6 +111,25 @@ export const COLLECTIONS = {
       kind: req(20, { enum: ['observed', 'indication', 'confirmed'] }),
     },
   },
+  // Posts found by web search, waiting for Jonathan to confirm or reject
+  // (v4.4: TikTok, Reddit etc. "web search finds public posts; Jonathan confirms each one").
+  discovery_candidates: {
+    immutable: ['connector', 'url'],
+    fields: {
+      connector: req(40),
+      platform: req(20, { enum: PLATFORMS }),
+      url: url(true),
+      title: str(300),
+      snippet: str(1000),
+      query: str(300),
+      country: req(2, { pattern: /^[A-Z]{2}$/ }),
+      niche: req(40, { pattern: /^[a-z][a-z0-9_]*$/ }),
+      published_date: when(),
+      reviewer_decision: req(20, { enum: ['pending', 'accepted', 'rejected'] }),
+      reviewed_by: str(200),
+      business_id: id(false),
+    },
+  },
   signals: {
     immutable: ['evidence_ids', 'category'],
     fields: {

@@ -10,7 +10,7 @@
 import fs from 'fs';
 import path from 'path';
 
-export type PaidProvider = 'gemini' | 'openrouter' | 'huggingface';
+export type PaidProvider = 'gemini' | 'openrouter' | 'huggingface' | 'apify';
 
 export interface UsageEvent {
   at: string; // ISO time
@@ -63,6 +63,7 @@ export function settingsFromEnv(): BudgetSettings {
       gemini: envNumber('PAL_COST_GEMINI_CALL_USD', 0.01),
       openrouter: envNumber('PAL_COST_OPENROUTER_CALL_USD', 0),
       huggingface: envNumber('PAL_COST_VIDEO_CALL_USD', 0.1),
+      apify: envNumber('PAL_COST_APIFY_CALL_USD', 0.05),
     },
     groundingSurchargeUsd: envNumber('PAL_COST_GROUNDING_USD', 0.035),
   };
@@ -102,6 +103,8 @@ export class BudgetGuard {
     model: string;
     purpose: string;
     grounded?: boolean;
+    /** Estimated cost of this call when it varies (e.g. per result); overrides the per-call setting. */
+    costUsd?: number;
     now?: Date;
   }): Promise<UsageEvent> {
     const s = this.settings();
@@ -109,7 +112,9 @@ export class BudgetGuard {
       throw new BudgetExceededError('Kill switch is on: all paid calls are stopped (PAL_KILL_SWITCH).');
     }
     const cost =
-      s.costPerCallUsd[opts.provider] + (opts.grounded && opts.provider === 'gemini' ? s.groundingSurchargeUsd : 0);
+      opts.costUsd !== undefined && Number.isFinite(opts.costUsd) && opts.costUsd >= 0
+        ? opts.costUsd
+        : s.costPerCallUsd[opts.provider] + (opts.grounded && opts.provider === 'gemini' ? s.groundingSurchargeUsd : 0);
     const now = opts.now ?? new Date();
     const month = monthKey(now);
 
