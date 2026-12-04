@@ -24,6 +24,12 @@ export interface UsageEvent {
 export interface UsageStore {
   monthTotal(month: string): Promise<number>;
   append(event: UsageEvent): Promise<void>;
+  /**
+   * Optional atomic check-and-record, for stores shared by several servers
+   * (Firestore). Returns false, recording nothing, if the event would take
+   * the month over the cap.
+   */
+  tryReserve?(event: UsageEvent, capUsd: number): Promise<boolean>;
 }
 
 export class BudgetExceededError extends Error {
@@ -107,22 +113,30 @@ export class BudgetGuard {
     const now = opts.now ?? new Date();
     const month = monthKey(now);
 
-    return this.lock.run(async () => {
+    const event: UsageEvent = {
+      at: now.toISOString(),
+      month,
+      provider: opts.provider,
+      model: opts.model,
+      purpose: opts.purpose,
+      estimated_cost_usd: Number(cost.toFixed(6)),
+    };
+    const refuse = async (): Promise<never> => {
       const spent = await this.store.monthTotal(month);
-      if (cost > 0 && spent + cost > s.monthlyCapUsd + 1e-9) {
-        throw new BudgetExceededError(
-          `Monthly AI budget reached: $${spent.toFixed(2)} of $${s.monthlyCapUsd.toFixed(2)} used in ${month}. ` +
-            'Paid calls are blocked until next month or until the cap is raised.'
-        );
+      throw new BudgetExceededError(
+        `Monthly AI budget reached: $${spent.toFixed(2)} of $${s.monthlyCapUsd.toFixed(2)} used in ${month}. ` +
+          'Paid calls are blocked until next month or until the cap is raised.'
+      );
+    };
+
+    return this.lock.run(async () => {
+      if (this.store.tryReserve) {
+        // Free calls are always logged; paid calls only if under the cap.
+        const ok = await this.store.tryReserve(event, cost > 0 ? s.monthlyCapUsd : Number.POSITIVE_INFINITY);
+        return ok ? event : refuse();
       }
-      const event: UsageEvent = {
-        at: now.toISOString(),
-        month,
-        provider: opts.provider,
-        model: opts.model,
-        purpose: opts.purpose,
-        estimated_cost_usd: Number(cost.toFixed(6)),
-      };
+      const spent = await this.store.monthTotal(month);
+      if (cost > 0 && spent + cost > s.monthlyCapUsd + 1e-9) return refuse();
       await this.store.append(event);
       return event;
     });
@@ -191,6 +205,30 @@ export class FileUsageStore implements UsageStore {
   }
 }
 
+/**
+ * PAL_DATA_BACKEND=firestore keeps usage in Firestore (api_usage +
+ * budget_months), shared safely by every server. Otherwise a local file.
+ */
+class LazyFirestoreUsageStore implements UsageStore {
+  private inner: Promise<UsageStore> | null = null;
+  private get() {
+    this.inner ??= import('./firestore/usageStore').then((m) => new m.FirestoreUsageStore());
+    return this.inner;
+  }
+  async monthTotal(month: string) {
+    return (await this.get()).monthTotal(month);
+  }
+  async append(event: UsageEvent) {
+    return (await this.get()).append(event);
+  }
+  async tryReserve(event: UsageEvent, capUsd: number) {
+    const inner = await this.get();
+    return inner.tryReserve!(event, capUsd);
+  }
+}
+
 export const budgetGuard = new BudgetGuard(
-  new FileUsageStore(process.env.PAL_USAGE_LOG || path.resolve(process.cwd(), 'data', 'api_usage.jsonl'))
+  process.env.PAL_DATA_BACKEND === 'firestore'
+    ? new LazyFirestoreUsageStore()
+    : new FileUsageStore(process.env.PAL_USAGE_LOG || path.resolve(process.cwd(), 'data', 'api_usage.jsonl'))
 );

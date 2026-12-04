@@ -8,3 +8,8 @@ coverage/
 !.env.example
 # Local API usage log written by the budget guard
 data/
+# Firebase emulator logs
+firebase-debug.log
+firestore-debug.log
+ui-debug.log
+.firebase/
