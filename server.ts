@@ -31,6 +31,7 @@ import { SocialSearchConnector } from './server/discovery/socialSearch';
 import { GoogleMapsConnector } from './server/discovery/googleMaps';
 import { confirmCandidate, pendingCandidates, rejectCandidate, saveCandidates } from './server/discovery/candidates';
 import { SchemaError } from './server/firestore/db';
+import { ApolloClient, lookupBusinessOnApollo } from './server/enrichment/apollo';
 import firebaseConfig from './firebase-applet-config.json' with { type: 'json' };
 
 const __filename = fileURLToPath(import.meta.url);
@@ -185,6 +186,7 @@ async function startServer() {
 
   // Discovery (v4.4 Phase 2): founder capture, connectors, recent businesses.
   const youtube = new YouTubeConnector();
+  const apollo = new ApolloClient();
   const discoveryConnectors: Record<string, DiscoveryConnector> = {
     social_search: new SocialSearchConnector(),
     youtube,
@@ -208,7 +210,7 @@ async function startServer() {
   };
 
   app.get('/api/discovery/connectors', (_req, res) => {
-    res.json({ connectors: connectorStatuses(Object.values(discoveryConnectors)) });
+    res.json({ connectors: connectorStatuses(Object.values(discoveryConnectors)), apollo: apollo.active });
   });
 
   app.get('/api/discovery/recent', async (_req, res) => {
@@ -280,6 +282,19 @@ async function startServer() {
         }
       }
       res.json({ found: items.length, added, duplicates, errors: errors.slice(0, 5) });
+    } catch (err) {
+      sendDiscoveryError(res, err);
+    }
+  });
+
+  // Apollo company lookup for a saved business (free plan: company data only).
+  app.post('/api/leads/:id/apollo', async (req, res) => {
+    if (!apollo.active) {
+      res.status(400).json({ error: 'Apollo is not switched on.' });
+      return;
+    }
+    try {
+      res.json(await lookupBusinessOnApollo(String(req.params.id), { client: apollo }));
     } catch (err) {
       sendDiscoveryError(res, err);
     }

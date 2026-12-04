@@ -236,6 +236,7 @@ export async function recentBusinesses(limit = 20) {
         country: String(d.get('country')),
         niche: String(d.get('niche')),
         identity_status: String(d.get('identity_status')),
+        domain: String(d.get('normalised_domain') ?? ''),
         created: created?.toDate ? created.toDate().toISOString() : String(created),
         latest_evidence: latest
           ? {

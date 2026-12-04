@@ -16,6 +16,7 @@ interface RecentBusiness {
   name: string;
   country: string;
   niche: string;
+  domain?: string;
   created: string;
   latest_evidence: { source_url: string; platform: string; excerpt: string; observed_date: string | null } | null;
 }
@@ -68,6 +69,8 @@ export function LeadCapturePanel() {
   const [city, setCity] = useState('');
   const [searching, setSearching] = useState<string | null>(null);
   const [candidates, setCandidates] = useState<Candidate[]>([]);
+  const [apolloOn, setApolloOn] = useState(false);
+  const [lookingUp, setLookingUp] = useState<string | null>(null);
 
   const loadRecent = useCallback(async () => {
     try {
@@ -92,8 +95,11 @@ export function LeadCapturePanel() {
     void loadRecent();
     void loadCandidates();
     void authFetch('/api/discovery/connectors')
-      .then((r) => readJson<{ connectors: ConnectorStatus[] }>(r))
-      .then((d) => setConnectors(d.connectors))
+      .then((r) => readJson<{ connectors: ConnectorStatus[]; apollo?: boolean }>(r))
+      .then((d) => {
+        setConnectors(d.connectors);
+        setApolloOn(Boolean(d.apollo));
+      })
       .catch(() => setConnectors([]));
   }, [loadRecent, loadCandidates]);
 
@@ -161,6 +167,22 @@ export function LeadCapturePanel() {
       setMessage({ kind: 'error', text: err instanceof Error ? err.message : String(err) });
     } finally {
       setSearching(null);
+    }
+  };
+
+  const handleApollo = async (b: RecentBusiness) => {
+    setLookingUp(b.id);
+    setMessage(null);
+    try {
+      const r = await readJson<{ found: boolean; summary: string }>(
+        await authFetch(`/api/leads/${b.id}/apollo`, { method: 'POST' })
+      );
+      setMessage({ kind: r.found ? 'ok' : 'warn', text: r.summary });
+      void loadRecent();
+    } catch (err) {
+      setMessage({ kind: 'error', text: err instanceof Error ? err.message : String(err) });
+    } finally {
+      setLookingUp(null);
     }
   };
 
@@ -300,6 +322,16 @@ export function LeadCapturePanel() {
                   <span className="font-medium text-[#0F172A]">{b.name}</span>
                   <span className="text-xs text-[#475569]">{b.country} · {b.niche.replace('_', ' ')}</span>
                 </div>
+                {apolloOn && b.domain && (
+                  <button
+                    type="button"
+                    disabled={lookingUp !== null}
+                    onClick={() => void handleApollo(b)}
+                    className="text-xs text-[#0F172A] underline disabled:opacity-60"
+                  >
+                    {lookingUp === b.id ? 'Looking up…' : 'Company lookup (Apollo, uses Apollo credits)'}
+                  </button>
+                )}
                 {b.latest_evidence && (
                   <p className="text-xs text-[#475569]">
                     <a href={b.latest_evidence.source_url} target="_blank" rel="noreferrer noopener" className="underline">

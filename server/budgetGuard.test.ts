@@ -15,7 +15,7 @@ function settings(overrides: Partial<BudgetSettings> = {}): () => BudgetSettings
   return () => ({
     monthlyCapUsd: 0.03,
     killSwitch: false,
-    costPerCallUsd: { gemini: 0.01, openrouter: 0, huggingface: 0.1, apify: 0.05 },
+    costPerCallUsd: { gemini: 0.01, openrouter: 0, huggingface: 0.1, apify: 0.05, apollo: 0 },
     groundingSurchargeUsd: 0.035,
     ...overrides,
   });

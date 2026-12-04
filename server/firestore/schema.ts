@@ -51,7 +51,7 @@ const when = (required = false): FieldSpec => ({ type: 'timestamp', required });
 
 export const ID_PATTERN = /^[A-Za-z0-9_-]{1,128}$/;
 
-export const PLATFORMS = ['instagram', 'facebook', 'tiktok', 'linkedin', 'reddit', 'youtube', 'x', 'website', 'maps', 'manual'] as const;
+export const PLATFORMS = ['instagram', 'facebook', 'tiktok', 'linkedin', 'reddit', 'youtube', 'x', 'website', 'maps', 'manual', 'apollo'] as const;
 export const CHANNELS = ['instagram', 'facebook', 'whatsapp_business', 'linkedin', 'email'] as const;
 export const BANDS = ['A+', 'A', 'B', 'C', 'Rejected'] as const;
 

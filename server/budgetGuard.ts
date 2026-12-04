@@ -10,7 +10,7 @@
 import fs from 'fs';
 import path from 'path';
 
-export type PaidProvider = 'gemini' | 'openrouter' | 'huggingface' | 'apify';
+export type PaidProvider = 'gemini' | 'openrouter' | 'huggingface' | 'apify' | 'apollo';
 
 export interface UsageEvent {
   at: string; // ISO time
@@ -64,6 +64,8 @@ export function settingsFromEnv(): BudgetSettings {
       openrouter: envNumber('PAL_COST_OPENROUTER_CALL_USD', 0),
       huggingface: envNumber('PAL_COST_VIDEO_CALL_USD', 0.1),
       apify: envNumber('PAL_COST_APIFY_CALL_USD', 0.05),
+      // Apollo is paid in its own credits (75/month free), not dollars.
+      apollo: 0,
     },
     groundingSurchargeUsd: envNumber('PAL_COST_GROUNDING_USD', 0.035),
   };
