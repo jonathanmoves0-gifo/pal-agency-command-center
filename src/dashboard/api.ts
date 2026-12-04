@@ -73,8 +73,10 @@ export interface RunResult {
 }
 
 async function readJson<T>(res: Response): Promise<T> {
-  const body = (await res.json().catch(() => ({}))) as T & { error?: string };
-  if (!res.ok) throw new Error(body.error || `Request failed (${res.status})`);
+  const body = (await res.json().catch(() => null)) as (T & { error?: string }) | null;
+  if (!res.ok) throw new Error(body?.error || `Request failed (${res.status})`);
+  // Never show a half-empty screen: a reply that is not PAL data is an error.
+  if (!body || typeof body !== "object") throw new Error("PAL's server sent an unexpected reply. Refresh the page.");
   return body;
 }
 
