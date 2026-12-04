@@ -57,18 +57,33 @@ export class SocialSearchConnector implements DiscoveryConnector {
       tier: 1,
       active: Boolean(this.token),
       note: this.token
-        ? 'Searches Google for public posts on each platform through Apify. You confirm each post before it becomes a lead.'
+        ? 'Searches public posts for problems PAL fixes: front-desk hiring and customers who cannot get through. You confirm each post before it becomes a lead.'
         : 'Add APIFY_TOKEN on the server to switch on (Apify free plan, $5/month).',
     };
   }
 
-  queriesFor(query: DiscoveryQuery): Array<{ term: string; platform: string }> {
+  /**
+   * Searches aimed at problems PAL fixes, not at businesses advertising
+   * themselves: front-desk hiring posts (Facebook, Instagram, LinkedIn,
+   * TikTok) and customers saying they cannot get through or get no reply
+   * (Reddit, Facebook).
+   */
+  queriesFor(query: DiscoveryQuery): Array<{ term: string; platform: string; aim: 'hiring' | 'complaint' }> {
     const country = getCountryProfile(query.country);
     const industry = getIndustryProfile(query.niche);
     if (!country || !industry) throw new Error('Unknown country or niche.');
     const place = query.city?.trim() || country.name;
     const term = industry.search_terms[0];
-    return SOCIAL_SITES.map((s) => ({ platform: s.platform, term: `site:${s.site} "${term}" "${place}"` }));
+    const hiring = '("we are hiring" OR "we\'re hiring" OR "now hiring" OR vacancy) (receptionist OR "front desk" OR "customer care" OR "front office")';
+    const complaint = '("no one answers" OR "nobody answers" OR "can\'t get through" OR "never replied" OR "no response" OR "not picking")';
+    return [
+      { platform: 'facebook', aim: 'hiring', term: `site:facebook.com ${hiring} ${term} "${place}"` },
+      { platform: 'instagram', aim: 'hiring', term: `site:instagram.com ${hiring} ${term} "${place}"` },
+      { platform: 'linkedin', aim: 'hiring', term: `site:linkedin.com/posts ${hiring} ${term} "${place}"` },
+      { platform: 'tiktok', aim: 'hiring', term: `site:tiktok.com ("hiring" OR "vacancy") ${term} "${place}"` },
+      { platform: 'reddit', aim: 'complaint', term: `site:reddit.com ${complaint} ${term} "${place}"` },
+      { platform: 'facebook', aim: 'complaint', term: `site:facebook.com ${complaint} ${term} "${place}"` },
+    ];
   }
 
   async discover(query: DiscoveryQuery, signal?: AbortSignal): Promise<DiscoveredItem[]> {

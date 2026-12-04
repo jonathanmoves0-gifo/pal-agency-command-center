@@ -89,3 +89,12 @@ test('file store keeps the running total across restarts (recoverable after a cr
   assert.equal(status.blocked, true);
   assert.equal(status.spent_usd, 0.03);
 });
+
+test('every paid provider can be recorded in the Firestore spending log', async () => {
+  const { COLLECTIONS } = await import('./firestore/schema');
+  const { settingsFromEnv } = await import('./budgetGuard');
+  const allowed = (COLLECTIONS.api_usage.fields.provider as { enum: readonly string[] }).enum;
+  for (const provider of Object.keys(settingsFromEnv().costPerCallUsd)) {
+    assert.ok(allowed.includes(provider), `${provider} missing from api_usage schema`);
+  }
+});

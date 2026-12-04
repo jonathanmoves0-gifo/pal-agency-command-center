@@ -192,7 +192,7 @@ export const COLLECTIONS = {
     fields: {
       at: req(40),
       month: req(7, { pattern: /^\d{4}-\d{2}$/ }),
-      provider: req(20, { enum: ['gemini', 'openrouter', 'huggingface'] }),
+      provider: req(20, { enum: ['gemini', 'openrouter', 'huggingface', 'apify', 'apollo'] }),
       model: req(120),
       purpose: req(60),
       estimated_cost_usd: num(0, 100),

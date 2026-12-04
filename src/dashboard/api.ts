@@ -81,6 +81,7 @@ export interface Candidate {
   country: string;
   niche: string;
   created: string;
+  signal: { category: string; matched: string } | null;
 }
 
 export interface CaptureResult {

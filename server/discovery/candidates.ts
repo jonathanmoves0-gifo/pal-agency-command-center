@@ -7,6 +7,7 @@ import { createHash } from 'crypto';
 import { createRecord, getDb, getRecord, updateRecord } from '../firestore/db';
 import { CaptureError, captureBusiness, type CaptureResult } from './capture';
 import type { DiscoveredItem, DiscoveryQuery } from './connectors';
+import { classifyEvidence } from '../verification/classifier';
 
 export function candidateId(url: string): string {
   return `cand_${createHash('sha1').update(url).digest('hex').slice(0, 32)}`;
@@ -23,6 +24,8 @@ export interface Candidate {
   country: string;
   niche: string;
   created: string;
+  /** What problem the post shows, if any (same classifier as Phase 3). */
+  signal: { category: string; matched: string } | null;
 }
 
 /** Store found posts as pending. A post already in the list (any decision) is skipped. */
@@ -85,9 +88,14 @@ export async function pendingCandidates(limit = 50): Promise<Candidate[]> {
         country: String(x.country),
         niche: String(x.niche),
         created: toIso(x.created),
+        signal: (() => {
+          const c = classifyEvidence(`${x.title ?? ''} ${x.snippet ?? ''}`);
+          return c ? { category: c.category, matched: c.matched } : null;
+        })(),
       };
     })
-    .sort((a, b) => b.created.localeCompare(a.created))
+    // Posts that show a problem first, newest first within each group.
+    .sort((a, b) => Number(Boolean(b.signal)) - Number(Boolean(a.signal)) || b.created.localeCompare(a.created))
     .slice(0, limit);
 }
 

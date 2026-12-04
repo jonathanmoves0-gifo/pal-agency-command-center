@@ -70,16 +70,18 @@ test('social search is off without a token, and tier 1 with it', () => {
   assert.equal(new SocialSearchConnector('t').reviewFirst, true);
 });
 
-test('social search queries each platform for the niche and city', () => {
+test('social search looks for problem posts: front-desk hiring and customers who cannot get through', () => {
   const q = new SocialSearchConnector('t').queriesFor({ niche: 'dental', country: 'UG', city: 'Kampala' });
-  assert.deepEqual(q.map((x) => x.platform), ['instagram', 'facebook', 'tiktok', 'linkedin', 'reddit']);
-  assert.equal(q[2].term, 'site:tiktok.com "dentist" "Kampala"');
+  assert.deepEqual(q.map((x) => x.platform), ['facebook', 'instagram', 'linkedin', 'tiktok', 'reddit', 'facebook']);
+  assert.match(q[0].term, /^site:facebook.com .*receptionist.*dentist "Kampala"$/);
+  assert.match(q[4].term, /^site:reddit.com .*"no one answers".*dentist "Kampala"$/);
+  assert.deepEqual(q.map((x) => x.aim), ['hiring', 'hiring', 'hiring', 'hiring', 'complaint', 'complaint']);
 });
 
 test('social search keeps only posts on the platform searched', async () => {
   const { impl } = fakeFetch([
     {
-      searchQuery: { term: 'site:tiktok.com "dentist" "Kampala"' },
+      searchQuery: { term: new SocialSearchConnector('t').queriesFor({ niche: 'dental', country: 'UG', city: 'Kampala' })[3].term },
       organicResults: [
         { title: 'Smile Clinic (@smileclinicug) | TikTok', url: 'https://www.tiktok.com/@smileclinicug/video/1', description: 'We are hiring a receptionist' },
         { title: 'Some blog', url: 'https://blog.example.com/dentists' },

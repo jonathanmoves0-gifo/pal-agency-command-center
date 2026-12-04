@@ -4,6 +4,14 @@ import type { PageProps } from './Dashboard';
 import { api, type Candidate } from './api';
 import { Badge, Button, Card, Empty, countryName, inputClass, nicheName, platformName } from './ui';
 
+const SIGNAL_LABEL: Record<string, string> = {
+  complaint: 'Complaint',
+  hiring: 'Hiring',
+  social_question: 'Customer question',
+  ads: 'Ads',
+  site_change: 'Website change',
+};
+
 export function ReviewPage({ data, refresh, notify, go }: PageProps) {
   if (data.candidates.length === 0) {
     return (
@@ -20,7 +28,7 @@ export function ReviewPage({ data, refresh, notify, go }: PageProps) {
   return (
     <div className="space-y-4">
       <p className="text-sm text-slate-600">
-        Open each post. Confirm it only if a real local business posted it and it shows a problem PAL can fix. Reject everything else.
+        Open each post. Confirm it only if a real local business posted it (or is named in it) and it shows a problem PAL can fix. Posts showing a problem are listed first; reject the rest.
       </p>
       {data.candidates.map((c) => (
         <CandidateCard key={c.id} c={c} refresh={refresh} notify={notify} />
@@ -60,6 +68,11 @@ function CandidateCard({ c, refresh, notify }: { c: Candidate } & Pick<PageProps
     <Card>
       <div className="flex flex-wrap items-center gap-2">
         <Badge tone="indigo">{platformName(c.platform)}</Badge>
+        {c.signal ? (
+          <Badge tone="green">{SIGNAL_LABEL[c.signal.category] ?? c.signal.category}: “{c.signal.matched}”</Badge>
+        ) : (
+          <Badge>No problem shown</Badge>
+        )}
         <span className="text-xs text-slate-500">
           {nicheName(c.niche)} · {countryName(c.country)}
         </span>
