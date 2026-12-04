@@ -1,4 +1,5 @@
 import { InferenceClient } from '@huggingface/inference';
+import { BudgetExceededError, budgetGuard } from './budgetGuard';
 import {
   CAMERA_FRAMING_OPTIONS,
   CLOUD_VIDEO_OPTIONS,
@@ -236,6 +237,14 @@ export async function attemptCloudVideoRender(
     }
 
     lastAttemptedModel = modelId;
+    try {
+      await budgetGuard.charge({ provider: 'huggingface', model: modelId, purpose: 'video_render' });
+    } catch (err) {
+      if (err instanceof BudgetExceededError) {
+        return { status: 'needs_attention', message: err.message, videoDataUrl: null, modelUsed: modelId };
+      }
+      throw err;
+    }
     const controller = new AbortController();
     const onParentAbort = () => controller.abort();
     signal?.addEventListener('abort', onParentAbort, { once: true });

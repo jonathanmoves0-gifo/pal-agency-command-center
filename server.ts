@@ -23,6 +23,7 @@ import { buildScoutGraph, buildSignalHunterGraph } from './server/signalGraph';
 import type { AuditedBusinessData } from './server/webCrawler';
 import { createAuthMiddleware, createFirebaseVerifier, parseAllowedEmails } from './server/auth';
 import { createRateLimiter, rateLimitMiddleware } from './server/rateLimit';
+import { budgetGuard } from './server/budgetGuard';
 import firebaseConfig from './firebase-applet-config.json' with { type: 'json' };
 
 const __filename = fileURLToPath(import.meta.url);
@@ -171,8 +172,8 @@ async function startServer() {
   );
 
   // Health & API readiness endpoint (booleans + model names only, never secrets)
-  app.get('/api/health', (_req, res) => {
-    res.json(getApiHealthStatus());
+  app.get('/api/health', async (_req, res) => {
+    res.json({ ...getApiHealthStatus(), budget: await budgetGuard.status() });
   });
 
   // 1. Single Prospect SSE endpoint

@@ -3,6 +3,7 @@ import { ChatOpenAI } from '@langchain/openai';
 import { HumanMessage, SystemMessage } from '@langchain/core/messages';
 import type { ApiHealthStatus, GroundingSource } from '../src/shared/types';
 import { parseLlmJson } from '../src/utils/pipelineLogic';
+import { BudgetExceededError, budgetGuard } from './budgetGuard';
 
 export const PRIMARY_RESEARCH_MODEL = 'gemini-3.8-flash';
 export const RESEARCH_FALLBACK_MODEL = 'gemini-2.5-flash-lite';
@@ -141,6 +142,7 @@ async function invokeGeminiAttempt<T>(
     if (signal?.aborted) {
       throw new Error('Pipeline run aborted by client.');
     }
+    await budgetGuard.charge({ provider: 'gemini', model, purpose: 'llm', grounded: useGrounding });
     const config: Record<string, unknown> = {
       systemInstruction,
     };
@@ -187,6 +189,7 @@ async function invokeOpenRouterAttempt<T>(
     if (signal?.aborted) {
       throw new Error('Pipeline run aborted by client.');
     }
+    await budgetGuard.charge({ provider: 'openrouter', model: OPENROUTER_FALLBACK_MODELS[0], purpose: 'llm' });
     const response = await client.invoke(
       [new SystemMessage(systemInstruction), new HumanMessage(prompt)],
       { signal }
@@ -279,7 +282,7 @@ export async function invokeStructuredLlm<T>(options: LlmCallOptions): Promise<L
           options.signal
         );
       } catch (err) {
-        if (options.signal?.aborted) throw err;
+        if (options.signal?.aborted || err instanceof BudgetExceededError) throw err;
         const msg = err instanceof Error ? err.message : String(err);
         errors.push(`${attempt.model}${attempt.grounded ? '[search]' : ''}: ${msg}`);
       }
@@ -295,7 +298,7 @@ export async function invokeStructuredLlm<T>(options: LlmCallOptions): Promise<L
         options.signal
       );
     } catch (err) {
-      if (options.signal?.aborted) throw err;
+      if (options.signal?.aborted || err instanceof BudgetExceededError) throw err;
       const msg = err instanceof Error ? err.message : String(err);
       errors.push(`openrouter: ${msg}`);
     }

@@ -6,3 +6,5 @@ coverage/
 *.log
 .env*
 !.env.example
+# Local API usage log written by the budget guard
+data/
