@@ -1,0 +1,78 @@
+{
+  "version": 1,
+  "note": "Privacy summaries are operating reminders, not legal advice. Re-check the law before relying on them.",
+  "countries": [
+    {
+      "code": "UG",
+      "name": "Uganda",
+      "active": true,
+      "currency": "UGX",
+      "time_zone": "Africa/Kampala",
+      "phone_country_code": "+256",
+      "languages": ["English", "Luganda", "Swahili"],
+      "permitted_channels": ["instagram", "facebook", "whatsapp_business", "linkedin", "email"],
+      "privacy": {
+        "law": "Data Protection and Privacy Act, 2019",
+        "outreach_rules": [
+          "Use only business contact details the business published itself.",
+          "Say who PAL is and how the contact was found in the first message.",
+          "Stop on the first opt-out and add the contact to the suppression list."
+        ]
+      }
+    },
+    {
+      "code": "ZA",
+      "name": "South Africa",
+      "active": true,
+      "currency": "ZAR",
+      "time_zone": "Africa/Johannesburg",
+      "phone_country_code": "+27",
+      "languages": ["English", "Afrikaans", "isiZulu"],
+      "permitted_channels": ["instagram", "facebook", "whatsapp_business", "linkedin", "email"],
+      "privacy": {
+        "law": "Protection of Personal Information Act (POPIA)",
+        "outreach_rules": [
+          "POPIA section 69: unsolicited electronic direct marketing to a person who is not a customer needs consent, and the person may be approached only once to ask for it.",
+          "Prefer a channel the business opened to enquiries (contact form, published WhatsApp Business, social DMs).",
+          "Stop on the first opt-out and add the contact to the suppression list."
+        ]
+      }
+    },
+    {
+      "code": "US",
+      "name": "United States",
+      "active": true,
+      "currency": "USD",
+      "time_zone": "America/New_York",
+      "phone_country_code": "+1",
+      "languages": ["English"],
+      "permitted_channels": ["instagram", "facebook", "linkedin", "email"],
+      "privacy": {
+        "law": "CAN-SPAM Act (email); TCPA (calls and text messages)",
+        "outreach_rules": [
+          "Every email carries an honest subject, PAL's physical address and a working opt-out.",
+          "No automated calls or texts to mobile numbers without prior consent (TCPA).",
+          "Honour opt-outs within 10 business days; PAL honours them immediately."
+        ]
+      }
+    },
+    {
+      "code": "GB",
+      "name": "United Kingdom",
+      "active": true,
+      "currency": "GBP",
+      "time_zone": "Europe/London",
+      "phone_country_code": "+44",
+      "languages": ["English"],
+      "permitted_channels": ["instagram", "facebook", "whatsapp_business", "linkedin", "email"],
+      "privacy": {
+        "law": "UK GDPR and the Privacy and Electronic Communications Regulations (PECR)",
+        "outreach_rules": [
+          "Email to limited companies is allowed with an opt-out; sole traders and partnerships need prior consent under PECR.",
+          "Record the legitimate-interest reason for each contact.",
+          "Stop on the first opt-out and add the contact to the suppression list."
+        ]
+      }
+    }
+  ]
+}
