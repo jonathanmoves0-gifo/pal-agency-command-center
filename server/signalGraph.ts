@@ -466,7 +466,7 @@ Diagnose exact website conversion gaps, missed inquiry leaks, and high-ROI Websi
         : 'None recorded yet.';
 
     const auditFacts = state.website_audit
-      ? `Website Reachable: ${state.website_audit.reachable ? 'Yes' : 'No'} | SSL: ${state.website_audit.has_ssl ? 'Yes' : 'No'} | Mobile Viewport: ${state.website_audit.has_mobile_viewport ? 'Yes' : 'No'} | Booking Tool: ${state.website_audit.has_booking_tool ? 'Yes' : 'Missing'} | Live Chat: ${state.website_audit.has_live_chat ? 'Yes' : 'Missing'} | Decision Maker: ${primaryDm ? `${primaryDm.name} (${primaryDm.role})` : 'Verified'} | Emails Found: ${state.contact_emails.length} | Phones/WhatsApp Found: ${state.contact_phones.length + state.whatsapp_numbers.length}`
+      ? `Website Reachable: ${state.website_audit.reachable ? 'Yes' : 'No'} | SSL: ${state.website_audit.has_ssl ? 'Yes' : 'No'} | Mobile Viewport: ${state.website_audit.has_mobile_viewport ? 'Yes' : 'No'} | Booking Tool: ${state.website_audit.has_booking_tool ? 'Yes' : 'Missing'} | Live Chat: ${state.website_audit.has_live_chat ? 'Yes' : 'Missing'} | Decision Maker: ${primaryDm ? `${primaryDm.name} (${primaryDm.role})` : 'Not found'} | Emails Found: ${state.contact_emails.length} | Phones/WhatsApp Found: ${state.contact_phones.length + state.whatsapp_numbers.length}`
       : 'No live scan data';
 
     const systemInstruction = `You are Pal Agency's Business Fit Qualifier.
@@ -489,7 +489,7 @@ Return ONLY valid JSON:
     const prompt = `PROSPECT:
 Business: ${p.business_name} (${p.domain})
 Niche: ${p.niche} | Market: ${p.market}
-Decision Maker: ${primaryDm ? `${primaryDm.name} — ${primaryDm.role}` : 'Verified'}
+Decision Maker: ${primaryDm ? `${primaryDm.name} — ${primaryDm.role}` : 'Not found'}
 Detected Website Problems: ${state.detected_problems.join(', ') || 'See audit'}
 Discovery Notes: ${p.discovery_notes || 'None'}
 Live Crawl Summary: ${auditFacts}
@@ -736,7 +736,7 @@ Output raw JSON only.`;
     observer?.({
       phase: 'node_started',
       node: 'memory_logger_node',
-      message: `Saving ${state.prospect.business_name} (${primaryDm?.name || 'Verified Lead'}) to Decision Queue...`,
+      message: `Saving ${state.prospect.business_name} (${primaryDm?.name || 'no decision-maker found'}) to Decision Queue...`,
     });
 
     const now = new Date().toISOString();

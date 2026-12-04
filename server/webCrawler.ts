@@ -18,9 +18,11 @@ import {
 } from '../src/utils/contactFormatters';
 import { isDuplicateProspect, normalizeDomainKey } from '../src/utils/pipelineLogic';
 
-const BROWSER_USER_AGENT =
-  'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36';
-const NOMINATIM_USER_AGENT = 'PalAgencyCommandCenter/1.0 (https://localhost)';
+import { PAL_USER_AGENT, isAllowedByRobots } from './robots';
+
+// PAL identifies itself honestly everywhere (v4.4 Phase 1: honest crawler).
+const NOMINATIM_USER_AGENT = PAL_USER_AGENT;
+const MAX_REDIRECTS = 5;
 
 const BLOCKED_DISCOVERY_DOMAINS = new Set([
   'facebook.com',
@@ -135,12 +137,26 @@ export async function assertSafePublicUrl(rawUrl: string): Promise<URL> {
   return parsed;
 }
 
+export class RobotsDisallowedError extends Error {
+  constructor(url: string) {
+    super(`robots.txt disallows ${PAL_USER_AGENT} from fetching ${url}`);
+    this.name = 'RobotsDisallowedError';
+  }
+}
+
+/** Fetch robots.txt itself: safe-URL checked, small, no robots check of its own. */
+async function fetchRobotsTxt(robotsUrl: string, signal?: AbortSignal) {
+  const res = await fetchTextBounded(robotsUrl, 5000, PAL_USER_AGENT, signal, 512 * 1024, false);
+  return { status: res.status, text: res.text };
+}
+
 async function fetchTextBounded(
   url: string,
   timeoutMs: number,
-  userAgent = BROWSER_USER_AGENT,
+  userAgent = PAL_USER_AGENT,
   signal?: AbortSignal,
-  maxBytes = 1024 * 1024
+  maxBytes = 1024 * 1024,
+  checkRobots = true
 ): Promise<{ ok: boolean; status: number; finalUrl: string; text: string }> {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
@@ -148,21 +164,36 @@ async function fetchTextBounded(
   signal?.addEventListener('abort', onParentAbort, { once: true });
 
   try {
-    const res = await fetch(url, {
-      method: 'GET',
-      redirect: 'follow',
-      signal: controller.signal,
-      headers: {
-        'User-Agent': userAgent,
-        Accept: 'text/html,application/xhtml+xml,application/json;q=0.9,*/*;q=0.8',
-        'Accept-Language': 'en-US,en;q=0.9',
-      },
-    });
-
-    const finalUrl = res.url || url;
-    if (finalUrl !== url) {
-      await assertSafePublicUrl(finalUrl);
+    // Follow redirects by hand so every hop is checked against the private-IP
+    // guard and robots.txt *before* it is requested.
+    let currentUrl = url;
+    let res: Response | null = null;
+    for (let hop = 0; hop <= MAX_REDIRECTS; hop++) {
+      const parsed = await assertSafePublicUrl(currentUrl);
+      if (checkRobots && !(await isAllowedByRobots(parsed, (u) => fetchRobotsTxt(u, controller.signal)))) {
+        throw new RobotsDisallowedError(currentUrl);
+      }
+      res = await fetch(currentUrl, {
+        method: 'GET',
+        redirect: 'manual',
+        signal: controller.signal,
+        headers: {
+          'User-Agent': userAgent,
+          Accept: 'text/html,application/xhtml+xml,application/json;q=0.9,*/*;q=0.8',
+          'Accept-Language': 'en-US,en;q=0.9',
+        },
+      });
+      const location = res.headers.get('location');
+      if (res.status >= 300 && res.status < 400 && location) {
+        await res.body?.cancel().catch(() => undefined);
+        if (hop === MAX_REDIRECTS) throw new Error(`Too many redirects from ${url}`);
+        currentUrl = new URL(location, currentUrl).toString();
+        continue;
+      }
+      break;
     }
+    if (!res) throw new Error(`No response from ${url}`);
+    const finalUrl = currentUrl;
 
     const reader = res.body?.getReader();
     if (!reader) {
@@ -527,7 +558,7 @@ async function queryDuckDuckGoHtml(
 ): Promise<string> {
   try {
     const url = `https://html.duckduckgo.com/html/?q=${encodeURIComponent(query)}`;
-    const res = await fetchTextBounded(url, 8000, BROWSER_USER_AGENT, signal);
+    const res = await fetchTextBounded(url, 8000, PAL_USER_AGENT,signal);
     return res.ok && res.text ? res.text : '';
   } catch {
     return '';
@@ -671,7 +702,7 @@ export async function auditBusinessWebsite(opts: {
 
   try {
     await assertSafePublicUrl(httpsUrl);
-    const res = await fetchTextBounded(httpsUrl, 8000, BROWSER_USER_AGENT, opts.signal);
+    const res = await fetchTextBounded(httpsUrl, 8000, PAL_USER_AGENT, opts.signal);
     checkedUrls.push(res.finalUrl);
     finalUrl = res.finalUrl;
     if (res.ok && res.text) {
@@ -681,11 +712,13 @@ export async function auditBusinessWebsite(opts: {
     }
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err);
-    if (!/Blocked|not allowed|Unsupported protocol/i.test(msg)) {
+    // Retry over plain HTTP only for network failures, never for a safety block
+    // or a robots.txt refusal.
+    if (!(err instanceof RobotsDisallowedError) && !/Blocked|not allowed|Unsupported protocol/i.test(msg)) {
       try {
         const httpUrl = httpsUrl.replace(/^https:\/\//i, 'http://');
         await assertSafePublicUrl(httpUrl);
-        const res = await fetchTextBounded(httpUrl, 8000, BROWSER_USER_AGENT, opts.signal);
+        const res = await fetchTextBounded(httpUrl, 8000, PAL_USER_AGENT, opts.signal);
         checkedUrls.push(res.finalUrl);
         finalUrl = res.finalUrl;
         if (res.ok && res.text) {
@@ -745,7 +778,7 @@ export async function auditBusinessWebsite(opts: {
           const targetUrl = `${origin}${suffix}`;
           try {
             await assertSafePublicUrl(targetUrl);
-            const res = await fetchTextBounded(targetUrl, 8000, BROWSER_USER_AGENT, opts.signal);
+            const res = await fetchTextBounded(targetUrl, 8000, PAL_USER_AGENT, opts.signal);
             checkedUrls.push(res.finalUrl);
             if (res.ok && res.text) {
               mergePageData(res.text, res.finalUrl);
@@ -764,7 +797,7 @@ export async function auditBusinessWebsite(opts: {
           if (checkedUrls.includes(targetUrl)) continue;
           try {
             await assertSafePublicUrl(targetUrl);
-            const res = await fetchTextBounded(targetUrl, 8000, BROWSER_USER_AGENT, opts.signal);
+            const res = await fetchTextBounded(targetUrl, 8000, PAL_USER_AGENT, opts.signal);
             checkedUrls.push(res.finalUrl);
             if (res.ok && res.text) {
               mergePageData(res.text, res.finalUrl);
