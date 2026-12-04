@@ -9,6 +9,7 @@ import type {
 } from './shared/types';
 import { getCalibrationContext } from './utils/pipelineLogic';
 import { streamSsePost } from './utils/sseClient';
+import { authFetch } from './auth/firebaseClient';
 import {
   ensureLeadProofAsset,
   loadLeadsFromStorage,
@@ -63,7 +64,7 @@ export default function App() {
   const fetchHealth = useCallback(async () => {
     setHealthLoading(true);
     try {
-      const res = await fetch('/api/health');
+      const res = await authFetch('/api/health');
       if (res.ok) {
         const data = (await res.json()) as ApiHealthStatus;
         setHealth(data);

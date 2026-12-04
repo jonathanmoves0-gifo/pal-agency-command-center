@@ -21,6 +21,9 @@ import {
 } from './server/llmClient';
 import { buildScoutGraph, buildSignalHunterGraph } from './server/signalGraph';
 import type { AuditedBusinessData } from './server/webCrawler';
+import { createAuthMiddleware, createFirebaseVerifier, parseAllowedEmails } from './server/auth';
+import { createRateLimiter, rateLimitMiddleware } from './server/rateLimit';
+import firebaseConfig from './firebase-applet-config.json' with { type: 'json' };
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -147,7 +150,25 @@ async function runSequentialProspects(opts: {
 
 async function startServer() {
   const app = express();
+  app.set('trust proxy', 1);
   app.use(express.json({ limit: '2mb' }));
+
+  // Every /api route needs a signed-in, allow-listed user, then passes a
+  // per-user rate limit (v4.4 Phase 1 security design).
+  const projectId = process.env.FIREBASE_PROJECT_ID || firebaseConfig.projectId;
+  app.use(
+    '/api',
+    createAuthMiddleware({
+      verifyIdToken: await createFirebaseVerifier(projectId),
+      allowedEmails: parseAllowedEmails(process.env.PAL_ALLOWED_EMAILS),
+    }),
+    rateLimitMiddleware(
+      createRateLimiter(
+        Number(process.env.PAL_RATE_LIMIT_PER_10_MIN) || 30,
+        10 * 60 * 1000
+      )
+    )
+  );
 
   // Health & API readiness endpoint (booleans + model names only, never secrets)
   app.get('/api/health', (_req, res) => {

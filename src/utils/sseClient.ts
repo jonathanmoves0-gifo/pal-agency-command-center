@@ -1,4 +1,5 @@
 import type { PipelineStreamEvent } from '../shared/types';
+import { authFetch } from '../auth/firebaseClient';
 
 export async function streamSsePost<TEvent = PipelineStreamEvent>(
   url: string,
@@ -6,7 +7,7 @@ export async function streamSsePost<TEvent = PipelineStreamEvent>(
   onEvent: (event: TEvent) => void,
   signal?: AbortSignal
 ): Promise<void> {
-  const response = await fetch(url, {
+  const response = await authFetch(url, {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
