@@ -98,6 +98,28 @@ export function LeadDrawer({ id, onClose, onChanged, notify }: { id: string; onC
     void load();
   }, [load]);
 
+  const draft = async (reason?: string) => {
+    setBusy('draft');
+    setError(null);
+    try {
+      const r = await api.draft(id, reason);
+      notify({ kind: 'ok', text: `Draft written${r.uncertain ? ' (PAL could not confirm the request is still open, so the message does not assume it)' : ''}. Review it on Outreach.` });
+      await onChanged();
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      if (/saturated/i.test(msg) && !reason) {
+        const why = window.prompt('Competition is saturated. How does PAL clearly stand out for this lead?');
+        if (why && why.trim().length >= 10) {
+          setBusy(null);
+          return void draft(why.trim());
+        }
+      }
+      setError(msg);
+    } finally {
+      setBusy(null);
+    }
+  };
+
   const run = async (what: 'verify' | 'approved' | 'rejected') => {
     setBusy(what);
     setError(null);
@@ -175,6 +197,11 @@ export function LeadDrawer({ id, onClose, onChanged, notify }: { id: string; onC
                     <Button variant="secondary" disabled={busy !== null} onClick={() => void run('rejected')}>
                       Reject
                     </Button>
+                    {detail.business.status === 'approved' && (
+                      <Button disabled={busy !== null} onClick={() => void draft()}>
+                        {busy === 'draft' ? 'Rechecking and drafting…' : 'Write outreach draft'}
+                      </Button>
+                    )}
                   </>
                 )}
               </div>

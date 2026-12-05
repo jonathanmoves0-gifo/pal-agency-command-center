@@ -4,7 +4,7 @@
  */
 import { useCallback, useEffect, useState } from 'react';
 import type { User } from 'firebase/auth';
-import { Building2, CheckSquare, LayoutDashboard, LogOut, Plug, Search, Trophy, Users } from 'lucide-react';
+import { Building2, CheckSquare, LayoutDashboard, Send, LogOut, Plug, Search, Trophy, Users } from 'lucide-react';
 import { signOut, watchUser } from '../auth/firebaseClient';
 import { api, type Candidate, type Connector, type Lead, type LeadBatch, type Summary } from './api';
 import { NoticeBar, type Notice } from './ui';
@@ -15,8 +15,9 @@ import { LeadsPage } from './LeadsPage';
 import { ConnectionsPage } from './ConnectionsPage';
 import { BatchPage } from './BatchPage';
 import { BusinessesPage } from './BusinessesPage';
+import { OutreachPage } from './OutreachPage';
 
-export type Page = 'overview' | 'batch' | 'find' | 'businesses' | 'review' | 'leads' | 'connections';
+export type Page = 'overview' | 'batch' | 'find' | 'businesses' | 'review' | 'leads' | 'outreach' | 'connections';
 
 export interface DashboardData {
   summary: Summary | null;
@@ -41,6 +42,7 @@ const NAV: Array<{ id: Page; label: string; icon: typeof LayoutDashboard }> = [
   { id: 'find', label: 'Find leads', icon: Search },
   { id: 'businesses', label: 'Businesses', icon: Building2 },
   { id: 'leads', label: 'All leads', icon: Users },
+  { id: 'outreach', label: 'Outreach', icon: Send },
   { id: 'connections', label: 'Connections', icon: Plug },
 ];
 
@@ -51,6 +53,7 @@ const TITLES: Record<Page, { title: string; subtitle: string }> = {
   businesses: { title: 'Businesses', subtitle: 'Real dental clinics and home-services businesses from Google Maps. Not leads: a business becomes a lead only when a dated signal is confirmed.' },
   review: { title: 'Review posts', subtitle: 'Posts found by search, strongest buyers first. Nothing becomes a lead until you confirm it.' },
   leads: { title: 'All leads', subtitle: 'Every business saved in PAL, with the proof of where it was found.' },
+  outreach: { title: 'Outreach', subtitle: 'Drafts for leads you approved: a diagnosis, the recheck, and a message you edit and send yourself. PAL never sends anything.' },
   connections: { title: 'Connections', subtitle: 'Which sources are switched on, and this month\'s spending.' },
 };
 
@@ -155,6 +158,7 @@ export function Dashboard() {
           {page === 'businesses' && <BusinessesPage {...props} />}
           {page === 'review' && <ReviewPage {...props} />}
           {page === 'leads' && <LeadsPage {...props} />}
+          {page === 'outreach' && <OutreachPage {...props} />}
           {page === 'connections' && <ConnectionsPage {...props} />}
         </main>
       </div>

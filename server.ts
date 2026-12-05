@@ -36,6 +36,7 @@ import { SchemaError } from './server/firestore/db';
 import { ApolloClient, lookupBusinessOnApollo } from './server/enrichment/apollo';
 import { decideLead, latestScore, leadDetail, verifyBusiness } from './server/verification/verify';
 import { leadBatch } from './server/batch/leadBatch';
+import { decideDraft, listDrafts, markSent, prepareDraft, suppress } from './server/outreach/drafts';
 import firebaseConfig from './firebase-applet-config.json' with { type: 'json' };
 
 const __filename = fileURLToPath(import.meta.url);
@@ -332,6 +333,54 @@ async function startServer() {
     try {
       await decideLead(String(req.params.id), decision, req.palUser?.email ?? 'unknown');
       res.json({ ok: true, status: decision });
+    } catch (err) {
+      sendDiscoveryError(res, err);
+    }
+  });
+
+  // Approach (Audit & Plan v5.0 §5): recheck, diagnosis and a draft for an
+  // approved lead. PAL never sends anything; Jonathan edits and sends it himself.
+  app.post('/api/leads/:id/draft', async (req, res) => {
+    try {
+      res.json(await prepareDraft(String(req.params.id), { actor: req.palUser?.email ?? 'unknown', standOutReason: req.body?.stand_out_reason ? String(req.body.stand_out_reason) : undefined }));
+    } catch (err) {
+      sendDiscoveryError(res, err);
+    }
+  });
+
+  app.get('/api/outreach', async (_req, res) => {
+    try {
+      res.json(await listDrafts());
+    } catch (err) {
+      sendDiscoveryError(res, err);
+    }
+  });
+
+  app.post('/api/outreach/:id/decision', async (req, res) => {
+    const decision = String(req.body?.decision ?? '');
+    if (decision !== 'approved' && decision !== 'rejected') {
+      res.status(400).json({ error: 'Decision must be approved or rejected.' });
+      return;
+    }
+    try {
+      res.json(await decideDraft(String(req.params.id), decision, req.palUser?.email ?? 'unknown', { text: req.body?.text === undefined ? undefined : String(req.body.text), subject: req.body?.subject === undefined ? undefined : String(req.body.subject) }));
+    } catch (err) {
+      sendDiscoveryError(res, err);
+    }
+  });
+
+  app.post('/api/outreach/:id/sent', async (req, res) => {
+    try {
+      res.json(await markSent(String(req.params.id), req.palUser?.email ?? 'unknown'));
+    } catch (err) {
+      sendDiscoveryError(res, err);
+    }
+  });
+
+  app.post('/api/outreach/suppress', async (req, res) => {
+    try {
+      const b = req.body ?? {};
+      res.json(await suppress(String(b.business_id ?? ''), String(b.contact ?? ''), String(b.reason ?? ''), req.palUser?.email ?? 'unknown'));
     } catch (err) {
       sendDiscoveryError(res, err);
     }

@@ -85,6 +85,11 @@ export const COLLECTIONS = {
       // Lower-case name, used only to warn about *possible* duplicates.
       name_key: str(160),
       source: str(40),
+      // Public business contact routes, from their own website or Maps listing (never guessed).
+      public_email: str(254),
+      public_whatsapp: str(30),
+      public_phone: str(40),
+      routes_source: url(false),
     },
   },
   contacts: {
@@ -243,6 +248,16 @@ export const COLLECTIONS = {
       approval_status: req(20, { enum: ['pending', 'approved', 'rejected'] }),
       approved_by: str(128),
       sent_by_founder_at: when(),
+      subject: str(200),
+      contact: str(254),
+      // The mini diagnosis (blueprint §10) and the recheck answers at draft time.
+      diagnosis: { type: 'map', maxKeys: 8 },
+      recheck: { type: 'map', maxKeys: 8 },
+      uncertain: { type: 'boolean' },
+      competition_level: str(20, { enum: ['low', 'moderate', 'high', 'saturated', 'unknown'] }),
+      stand_out_reason: str(500),
+      score_total: num(0, 100, false),
+      decided_at: when(),
     },
   },
   suppression_list: {

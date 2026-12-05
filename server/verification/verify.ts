@@ -48,6 +48,13 @@ export interface VerifyResult {
   score: OpportunityResult;
   score_id: string;
   website_checked: boolean;
+  /** Public business routes PAL can use, with where they were found. */
+  routes: { email: string | null; whatsapp: string | null; phone: string | null; source: string | null };
+  decision_maker: { name: string; role: string; source: string } | null;
+  /** The signals behind the score (for the diagnosis and the recheck). */
+  signals: ScoreSignal[];
+  socials: { instagram: boolean; facebook: boolean; linkedin: boolean };
+  website: OpportunityInput['website'];
 }
 
 export async function verifyBusiness(
@@ -242,6 +249,14 @@ export async function verifyBusiness(
     },
   });
 
+  // Public routes: the website first, then the Maps listing. WhatsApp only if the business shows it.
+  const routes: VerifyResult['routes'] = {
+    email: site?.emails[0] ?? (typeof biz.public_email === 'string' && biz.public_email ? biz.public_email : null),
+    whatsapp: site?.hasDirectWhatsAppLink ? (site.whatsappNumbers[0] ?? null) : null,
+    phone: site?.phones[0] ?? (pros?.phone ? String(pros.phone) : null),
+    source: site?.emails.length || site?.phones.length ? `https://${domain}/` : pros?.phone ? String(pros.maps_url) : null,
+  };
+
   const scoreId = `score_${randomUUID().replace(/-/g, '').slice(0, 20)}`;
   const gateText = (g: { pass: boolean; reason: string }) => `${g.pass ? 'pass' : 'fail'}: ${g.reason}`.slice(0, 500);
   await createRecord(
@@ -276,12 +291,16 @@ export async function verifyBusiness(
       identity_status: identity.status,
       identity_keys: keys,
       canonical_social_links: links.slice(0, 10),
+      ...(routes.email ? { public_email: routes.email.slice(0, 254) } : {}),
+      ...(routes.whatsapp ? { public_whatsapp: routes.whatsapp.slice(0, 30) } : {}),
+      ...(routes.phone ? { public_phone: routes.phone.slice(0, 40) } : {}),
+      ...(routes.source ? { routes_source: routes.source } : {}),
       ...(founderDecided ? {} : { status: score.gates_passed ? 'qualified' : 'blocked' }),
     },
     { actor: opts.actor, now }
   );
 
-  return { business_id: businessId, identity_status: identity.status, score, score_id: scoreId, website_checked: reachable };
+  return { business_id: businessId, identity_status: identity.status, score, score_id: scoreId, website_checked: reachable, routes, decision_maker: decisionMaker, signals, socials: { instagram: keys.some((k) => k.startsWith('instagram:')), facebook: keys.some((k) => k.startsWith('facebook:')), linkedin: keys.some((k) => k.startsWith('linkedin:')) }, website };
 }
 
 export interface LatestScore {

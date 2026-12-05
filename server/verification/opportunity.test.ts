@@ -105,7 +105,11 @@ test('capacity: branches and paid software are strong, steady reviews supporting
 test('competition: few providers score, saturated scores nothing, unknown gets timing only', () => {
   const one = scoreOpportunity(base({ signals: [sig(BUYER, 2)], competition: { providers: 1, provider_chosen: false, open_status: 'open' } }));
   assert.equal(one.points.competition, 5);
-  const many = scoreOpportunity(base({ signals: [sig(BUYER, 2)], competition: { providers: 8, provider_chosen: false, open_status: 'open' } }));
+  const two = scoreOpportunity(base({ signals: [sig(BUYER, 2)], competition: { providers: 2, provider_chosen: false, open_status: 'open' } }));
+  assert.equal(two.points.competition, 5); // low: 0-2
+  const high = scoreOpportunity(base({ signals: [sig(BUYER, 2)], competition: { providers: 8, provider_chosen: false, open_status: 'open' } }));
+  assert.equal(high.points.competition, 1);
+  const many = scoreOpportunity(base({ signals: [sig(BUYER, 2)], competition: { providers: 20, provider_chosen: false, open_status: 'open' } }));
   assert.equal(many.points.competition, 0);
   assert.match(many.explanations.competition, /saturated/);
   assert.equal(scoreOpportunity(base({ signals: [sig(BUYER, 2)] })).points.competition, 2);

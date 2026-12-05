@@ -11,7 +11,7 @@
     "clean": "rm -rf dist server.js",
     "lint": "tsc --noEmit",
     "test": "node --import tsx --test \"server/**/*.test.ts\" \"src/**/*.test.ts\"",
-    "test:firestore": "firebase emulators:exec --only firestore --project pal-rules-test \"node --import tsx --test --test-concurrency=1 tests/firestore/rules.emulator.test.ts tests/firestore/db.emulator.test.ts tests/firestore/capture.emulator.test.ts tests/firestore/candidates.emulator.test.ts tests/firestore/apollo.emulator.test.ts tests/firestore/verify.emulator.test.ts tests/firestore/universe.emulator.test.ts\"",
+    "test:firestore": "firebase emulators:exec --only firestore --project pal-rules-test \"node --import tsx --test --test-concurrency=1 tests/firestore/rules.emulator.test.ts tests/firestore/db.emulator.test.ts tests/firestore/capture.emulator.test.ts tests/firestore/candidates.emulator.test.ts tests/firestore/apollo.emulator.test.ts tests/firestore/verify.emulator.test.ts tests/firestore/universe.emulator.test.ts tests/firestore/outreach.emulator.test.ts\"",
     "dev:emulator": "firebase emulators:exec --only firestore --project gen-lang-client-0804349761 \"npm run dev\""
   },
   "dependencies": {

@@ -165,6 +165,27 @@ export interface Prospect {
 }
 export interface ProspectList { prospects: Prospect[]; total: number; scanned: number; with_signals: number }
 export interface UniverseResult { places: number; added: number; already_listed: number; reviews_read: number; review_signals: number; estimated_cost_usd: number }
+export interface OutreachDraft {
+  id: string;
+  business_id: string;
+  business_name: string;
+  country: string;
+  channel: string;
+  contact: string;
+  subject: string;
+  text: string;
+  approval_status: string;
+  status: 'pending' | 'approved' | 'rejected' | 'sent';
+  diagnosis: Record<string, string>;
+  recheck: Record<string, string>;
+  uncertain: boolean;
+  competition_level: string;
+  stand_out_reason: string;
+  score_total: number | null;
+  outreach_rules: string[];
+  created: string;
+  sent_at: string | null;
+}
 export interface ScanSummary { scanned: number; with_signals: number; signals: number; unreachable: number }
 
 export interface BatchLead {
@@ -235,6 +256,13 @@ export const api = {
   buildUniverse: async (input: { country: string; city: string; niche: string; max: number; reviews: number }) =>
     readJson<UniverseResult>(await post('/api/universe/build', input)),
   scanUniverse: async () => readJson<ScanSummary>(await post('/api/universe/scan')),
+  draft: async (id: string, stand_out_reason?: string) =>
+    readJson<{ id: string; uncertain: boolean; competition_level: string }>(await post(`/api/leads/${id}/draft`, { stand_out_reason })),
+  outreach: async () => readJson<{ drafts: OutreachDraft[]; website_live: boolean; pal_website: string | null }>(await authFetch('/api/outreach')),
+  decideDraft: async (id: string, decision: 'approved' | 'rejected', text?: string, subject?: string) =>
+    readJson<{ ok: boolean }>(await post(`/api/outreach/${id}/decision`, { decision, text, subject })),
+  markSent: async (id: string) => readJson<{ ok: boolean }>(await post(`/api/outreach/${id}/sent`)),
+  suppress: async (business_id: string, contact: string, reason: string) => readJson<{ ok: boolean }>(await post('/api/outreach/suppress', { business_id, contact, reason })),
   quality: async () => readJson<SearchQuality>(await authFetch('/api/discovery/quality')),
   reject: async (id: string) => readJson<{ ok: boolean }>(await post(`/api/discovery/candidates/${id}/reject`)),
   verify: async (id: string) => readJson<{ identity_status: string; website_checked: boolean; score: { total: number; band: string; gates_passed: boolean } }>(await post(`/api/leads/${id}/verify`)),

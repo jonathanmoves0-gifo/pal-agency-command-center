@@ -65,6 +65,17 @@ const quote = (s: string) => `"${s.replace(/\s+/g, ' ').trim().slice(0, 120)}${s
 const isReview = (s: ScoreSignal) => s.platform === 'maps';
 const JOB_AD = /\b(hiring|vacanc(y|ies)|we are recruiting|receptionist|front desk|office (manager|administrator)|operations (manager|coordinator))\b/i;
 
+export type CompetitionLevel = 'low' | 'moderate' | 'high' | 'saturated' | 'unknown';
+/** Plan §10: counted from what can be seen; replies not seen means Unknown, not Low. */
+export function competitionLevel(c: OpportunityInput['competition']): CompetitionLevel {
+  if (c?.provider_chosen) return 'saturated';
+  if (!c || c.providers === null) return 'unknown';
+  if (c.providers <= 2) return 'low';
+  if (c.providers <= 5) return 'moderate';
+  if (c.providers <= 15) return 'high';
+  return 'saturated';
+}
+
 export function tierFor(total: number): string {
   if (total >= 80) return 'Priority for review';
   if (total >= 65) return 'Investigate further';
@@ -203,8 +214,9 @@ export function scoreOpportunity(input: OpportunityInput): OpportunityResult {
   const first = newest(dated.filter((s) => ['A', 'B', 'C', 'D'].includes(s.cls)));
   if (c?.provider_chosen) compWhy = '0/5: a provider has already been chosen.';
   else if (c && c.providers !== null) {
-    points.competition = c.providers <= 1 ? 5 : c.providers <= 4 ? 3 : 0;
-    compWhy = `${points.competition}/5: ${c.providers} provider${c.providers === 1 ? '' : 's'} already responding${c.providers >= 5 ? ' (saturated)' : ''}.`;
+    const level = competitionLevel(c);
+    points.competition = { low: 5, moderate: 3, high: 1, saturated: 0, unknown: 0 }[level];
+    compWhy = `${points.competition}/5: ${level} competition, ${c.providers} provider${c.providers === 1 ? '' : 's'} already responding.`;
   } else if (first && now.getTime() - first.date.getTime() <= 7 * day) {
     points.competition = 2;
     compWhy = '2/5: the signal is under a week old; competition not checked yet.';
