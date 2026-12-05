@@ -71,19 +71,24 @@ export function detectService(text: string): PalService | null {
 
 // ---- F: sellers, job seekers, courses ----
 const SELLER =
-  /\b(we (build|design|develop|create|offer|provide|specialise|specialize|help businesses)|i (build|design|develop|create|offer|help businesses|can build|will build)|our (services|agency|team can|team will|packages?)|(do|does) (you|anyone) need (a |an )?(website|app|chatbot|crm)|if (you|anyone) needs? (a |an )?(website|app)|need a website\?|looking for (clients|businesses|small businesses|companies) (that|who|to)|(dm|inbox|message|whatsapp) (me|us) (for|to get|today)|affordable (website|web design)|for only (r|\$|ksh|ugx|ngn|₦|£)?\s?\d|hire me|my services|i'?m an? (freelance |certified )?(web|software|ai|automation|full[- ]?stack|wordpress|shopify)\s*(developer|designer|expert|specialist|engineer|consultant)|link in (bio|comments)|book a (free )?(call|demo|consultation)|free (audit|consultation)|portfolio|we('| a)re (offering|taking on)|(design|websites?|solutions?|services?|apps?|systems?) for your (business|company|brand)|your business (needs|deserves)|we'?ve got you|meet [a-z]{2,}(?=\. )|if you('re| are) looking for|this video|watch (this|now)|are you an? (digital|agency|freelancer|developer|it service)|channel partners?|who want to build|we help)\b/i;
-const PARTNER = /\b(co-?founder|business partner|partnership opportunit|equity (partner|only)|revenue share|for (our )?client projects|white[- ]label|subcontract\w*)\b/i;
+  /\b(we (build|design|develop|create|offer|provide|specialise|specialize|help businesses)|i (build|design|develop|create|offer|help businesses|can build|will build)|our (services|agency|team can|team will|packages?)|(do|does) (you|anyone) need (a |an )?(website|app|chatbot|crm)|if (you|anyone) needs? (a |an )?(website|app)|need a website\?|looking for (clients|businesses|small businesses|companies) (that|who|to)|(dm|inbox|message|whatsapp) (me|us) (for|to get|today)|affordable (website|web design)|for only (r|\$|ksh|ugx|ngn|₦|£)?\s?\d|hire me|my services|i'?m an? (freelance |certified )?(web|software|ai|automation|full[- ]?stack|wordpress|shopify)\s*(developer|designer|expert|specialist|engineer|consultant)|link in (bio|comments)|book a (free )?(call|demo|consultation)|free (audit|consultation)|portfolio|we('| a)re (offering|taking on)|(design|websites?|solutions?|services?|apps?|systems?) for your (business|company|brand)|your business (needs|deserves)|we'?ve got you|meet [a-z]{2,}(?=\. )|if you('re| are) looking for|this video|watch (this|now)|are you an? (digital|agency|freelancer|developer|it service)|channel partners?|who want to build|we help|follow my page|anyone (need|needs|needing) an? |(anyone|anybody) looking for an? [a-z ]{0,30}(developer|designer|expert|specialist|website|crm|automation)|are you looking for|if (anyone|you) (is|are) looking for|\[for hire\]|for hire\b|i can help (you )?with|i speciali[sz]e|send me a message|i'?m an? [a-z ]{0,40}(specialist|expert|developer|designer|consultant|freelancer)|i am an? [a-z ]{0,40}(specialist|expert|developer|designer|consultant|freelancer)|i (built|automated|set up) (an?|my|the)|we'?ve built|my clients|client (websites|projects|work))\b/i;
+const PARTNER = /\b(co-?founder|business partner|partnership opportunit|equity (partner|only)|revenue share|for (our )?client projects|white[- ]label|subcontract\w*|non-?paid|unpaid|pro bono|to collaborate|collaborat(ion|ions|ive projects)|solution partners)\b/i;
 /** Questions about what is out there, not a request to hire anyone. */
+const ARTICLE =
+  /\b(rfp (template|requirements|software|tools?|trends|responses?|wiki)|(how|guide) to write|respond(ing)? to an? (rfp|tender)|what \d+ real|best [a-z ]{0,30}(software|tools|suppliers|picks)|\d+ best|(this|the) (post|video) (advertises|is a)|the video is|markets itself|official alternative|open[- ]source alternative|our [a-z ]{0,20}saas|why ai is replacing|ai (is )?replacing|is ai going to|are [a-z ]+ starting to|i'?m moderating|panel discussion|someone posts that|explore related topics|feel free to reach out|let'?s connect|drop a comment|every (government )?tender in|monitoring every tender|find a tender integration|presented as|ocr|tender preparation)\b/i;
+const CLOSED = /\b(this (rfp|tender|bid) (has )?closed|(rfp|tender|bid)s? closed on|show=closed|bids? due: \d+\/\d+\/\d{4})\b/i;
+// "Looking for a reliable GoHighLevel expert?" is an advert's opening line, not a buyer.
+const AD_QUESTION = /\b(looking for|need) (an? )?[a-z /&]{0,40}(developer|designer|expert|specialist|agency|freelancer)s?( expert)?\s?\?+/i;
 const NOT_A_HIRE = /^(looking for|seeking) (places|ways|ideas|tips|advice|feedback|opinions|thoughts|input)\b/i;
 const JOB_SEEKER =
-  /\b(looking for (a |an )?(job|work|employment|internship|opportunit(y|ies)|remote (work|job|role)|gigs?)|open to work|job seekers?|looking to join|seeking (employment|a role|a position)|(developer|engineer|designer) (based in [a-z ]+ )?looking for (work|a job|opportunit))/i;
+  /\b(looking for (a |an )?(job|work|employment|internship|opportunit(y|ies)|remote (work|job|role)|gigs?)|open to work|job seekers?|looking to join|looking for [a-z ]{0,70}roles|seeking (employment|a role|a position)|(developer|engineer|designer) (based in [a-z ]+ )?looking for (work|a job|opportunit))/i;
 const EDUCATION =
-  /\b(masterclass|course|training|webinar|bootcamp|tutorial|certification|salary|salaries|how to (become|start an?|learn)|starting an? [a-z ]*agency|agency owners?:)\b/i;
+  /\b(masterclass|course|training|webinar|bootcamp|tutorial|certification|salary|salaries|how to (become|start an?|learn|choose|hire)|starting an? [a-z ]*agency|agency owners?:|tips for (hiring|choosing)|questions to ask|essential tips|market map|is now writing)\b/i;
 
 // ---- E: ordinary hiring (supporting evidence only) ----
 const JOB_POST =
-  /\b(we('| a)re hiring|we are hiring|now hiring|vacanc(y|ies)|job (opening|opportunit(y|ies)|alert|advert)|position available|join our team|apply (now|here|via)|send (your )?cv|full[- ]time|part[- ]time|remote job|job title|reports to|#hiring|to join (our|the) team|(mid|senior|junior)[- ](level|to)|years'? experience)\b/i;
-const DIY = /\b(how (do|can|would) i (build|make|create|set up|code|learn)|is it (possible|hard) to build|best (tutorial|course))\b/i;
+  /\b(we('| a)re hiring|we are hiring|now hiring|vacanc(y|ies)|job (opening|opportunit(y|ies)|alert|advert)|position available|join our team|apply (now|here|via)|send (your )?cv|full[- ]time|part[- ]time|remote job|job title|reports to|#hiring|join (an?|our|the|my) [a-z0-9 ,-]{0,30}team|(mid|senior|junior)[- ](level|to)|\d+\s?(\+|[–-]\s?\d+)?\s?years|creating a role|what we'?re looking for|specialist at|days per week|passionate about|proactive|practical experience|\bva\b|virtual assistant|running an? [a-z ]{0,30}agency)\b/i;
+const DIY = /\b(how (do|can|would) i (build|make|create|set up|code|learn)|is it (possible|hard) to build|best (tutorial|course)|planning to build|i'?m (fully )?capable of (making|building)|built (with|using|in) (claude|chatgpt|lovable|replit|cursor)|with an? (claude|chatgpt) session|personal (ai )?assistant)\b/i;
 
 // ---- A: procurement and explicit requests ----
 const PROCUREMENT =
@@ -157,7 +162,9 @@ export function isListingPage(url: string): boolean {
 }
 
 export function classifyIntent(raw: string, opts: { url?: string } = {}): IntentResult {
-  const text = raw.replace(/\s+/g, ' ').trim();
+  let text = raw.replace(/\s+/g, ' ').trim();
+  // Reddit search snippets run on into a list of other people's posts; read only this one.
+  if (opts.url && /reddit\.com/i.test(opts.url)) text = text.replace(/ : r\/\w+/g, '').split(/ · |• |\b\d+\. \d+\. | \.\.\. [A-Z][^.]{0,60} vs /)[0];
   const service = detectService(text);
   const specifics = specificsOf(text);
   const base = {
@@ -179,8 +186,14 @@ export function classifyIntent(raw: string, opts: { url?: string } = {}): Intent
 
   if (opts.url && isListingPage(opts.url)) return out('F', '', 'A group or community page, not one person\'s post.');
 
+  // Guides, templates, tool reviews and opinion pieces talk about buying; nobody is buying.
+  const article = firstMatch(ARTICLE, text);
+  if (article) return out('F', article, 'An article, guide, template or advert, not a buyer.');
+
   // Procurement notices are buyers by definition, even when they also say "submit" or "apply".
   const proc = firstMatch(PROCUREMENT, text);
+  const closed = firstMatch(CLOSED, text);
+  if (proc && closed) return out('E', closed, 'A procurement notice that has already closed.');
   if (proc && service && /\b(evaluation|audit|assessment|research|study) of\b/i.test(text)) {
     return out('E', proc, 'A procurement notice for evaluation or research work, not for building anything.');
   }
@@ -190,7 +203,7 @@ export function classifyIntent(raw: string, opts: { url?: string } = {}): Intent
   const diyFirst = firstMatch(DIY, text);
   if (diyFirst) return out('E', diyFirst, 'A do-it-yourself or educational question, not a purchase.');
 
-  const seller = firstMatch(SELLER, text);
+  const seller = firstMatch(SELLER, text) || firstMatch(AD_QUESTION, text);
   if (seller) return out('F', seller, 'Someone selling services, not buying them.');
   const partner = firstMatch(PARTNER, text);
   if (partner) return out('F', partner, 'Looking for a partner or co-founder, not paying for a service.');
