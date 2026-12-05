@@ -40,6 +40,8 @@ export interface ScoreSignal {
   procurement: boolean;
   /** The poster says they run or own the business. */
   ownerVoice: boolean;
+  /** The business says it wants to improve how it works (motivation, not a complaint). */
+  motivation?: boolean;
 }
 
 export interface ScoreInput {

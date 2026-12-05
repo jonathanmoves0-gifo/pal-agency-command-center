@@ -102,3 +102,19 @@ test('confirming a review signal identifies the business from its Maps place and
   assert.ok(biz.identity_keys.includes('maps:ChIJbright0000001'));
   assert.ok(biz.identity_keys.some((k: string) => k.startsWith('domain:')));
 });
+
+test('qualifying a business from the list uses its Maps listing and website scan, and says what is unknown', async () => {
+  const { verifyBusiness, latestScore } = await import('../../server/verification/verify');
+  const biz = (await db.collection('businesses').get()).docs.find((d) => d.get('name') === 'Bright Smile Dental')!;
+  // The website cannot be opened today, so PAL falls back to the earlier scan.
+  const unreachable = async () => ({ emails: [], phones: [], whatsappNumbers: [], hasDirectWhatsAppLink: false, decisionMakers: [], sources: [], socialLinks: [], audit: { reachable: false, has_ssl: false, has_mobile_viewport: false, has_booking_tool: false, booking_tools_found: [], has_live_chat: false, chat_tools_found: [], cta_count: 0, page_title: '', homepage_excerpt: '', checked_urls: [], audited_at: now.toISOString() } });
+  const r = await verifyBusiness(biz.id, { actor: 'owner@pal.example', now, audit: unreachable });
+  assert.equal(r.score.areas.fit.level, 'strong'); // open on Google Maps, dental, Uganda
+  assert.equal(r.score.areas.capacity.level, 'strong'); // two branches on Maps
+  assert.equal(r.score.areas.problem.level, 'supporting'); // one recent review
+  assert.equal(r.score.areas.growth.level, 'unknown'); // the growth news was not confirmed into this lead
+  assert.equal(r.score.gates.evidence.pass, false); // a complaint alone is not enough
+  const s = (await latestScore(biz.id))!;
+  assert.equal(s.model_version, 'opportunity-v1');
+  assert.match(s.readiness_areas.growth, /^unknown/);
+});

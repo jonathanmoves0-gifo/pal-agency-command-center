@@ -126,8 +126,8 @@ async function loadLeads(limit = 500): Promise<BatchLead[]> {
         band: score ? score.band : null,
         failed_checks: score ? failed : ['not checked yet'],
         problem,
-        why: score ? reason(score.explanations.intent ?? score.explanations.pain) : 'Not checked yet.',
-        contact: score ? reason(score.explanations.contact) : '',
+        why: score ? reason(score.explanations.motivation ?? score.explanations.intent ?? score.explanations.pain) : 'Not checked yet.',
+        contact: score ? reason(score.explanations.access ?? score.explanations.contact) : '',
         scored_at: score?.created || null,
       };
     })

@@ -15,8 +15,10 @@ import { parseLink } from '../../src/discovery/links';
 import { auditBusinessWebsite, type AuditedBusinessData } from '../webCrawler';
 import { createRecord, getDb, getRecord, updateRecord } from '../firestore/db';
 import { CaptureError } from '../discovery/capture';
-import { classifyIntent, intentExpiry, ownerVoice, type IntentClass } from './intent';
-import { MODEL_VERSION, scoreLead, type ScoreInput, type ScoreResult, type ScoreSignal } from './score';
+import { classifyIntent, intentExpiry, ownerVoice, wantsToImprove, type IntentClass } from './intent';
+import type { ScoreInput, ScoreSignal } from './score';
+import { OPPORTUNITY_MODEL, scoreOpportunity, type OpportunityInput, type OpportunityResult } from './opportunity';
+import { prospectId } from '../discovery/universe';
 
 /** How each intent class is stored as a signal. F is not stored. */
 const SIGNAL_CATEGORY: Record<Exclude<IntentClass, 'F'>, string> = {
@@ -43,7 +45,7 @@ const shortId = (prefix: string, ...parts: string[]) =>
 export interface VerifyResult {
   business_id: string;
   identity_status: ScoreInput['identity']['status'];
-  score: ScoreResult;
+  score: OpportunityResult;
   score_id: string;
   website_checked: boolean;
 }
@@ -194,11 +196,36 @@ export async function verifyBusiness(
       urgent: r.urgent,
       procurement: r.procurement,
       ownerVoice: ownerVoice(excerpt),
+      motivation: wantsToImprove(excerpt),
     });
   }
 
-  // 4. Score.
-  const score = scoreLead({
+  // 4. Qualify: the Maps listing, the website, and what Jonathan recorded about competition.
+  const mapsKey = keys.find((k) => k.startsWith('maps:'));
+  const pros = mapsKey ? await getRecord('prospects', prospectId(mapsKey.slice(5))) : null;
+  const place: OpportunityInput['place'] = pros
+    ? { branches: Number(pros.branches ?? 1), reviews_count: typeof pros.reviews_count === 'number' ? pros.reviews_count : null, rating: typeof pros.rating === 'number' ? pros.rating : null, maps_url: String(pros.maps_url) }
+    : null;
+  const website: OpportunityInput['website'] = reachable && site
+    ? { reachable: true, online_booking: site.audit.has_booking_tool, live_chat: site.audit.has_live_chat, booking_tools: site.audit.booking_tools_found, url: `https://${domain}/` }
+    : pros?.website_status === 'scanned'
+      ? { reachable: true, online_booking: Boolean(pros.online_booking), live_chat: Boolean(pros.live_chat), booking_tools: (pros.booking_tools as string[]) ?? [], url: String(pros.website) }
+      : null;
+  const checks = (await db.collection('discovery_candidates').where('business_id', '==', businessId).limit(20).get()).docs.map((d) => d.data());
+  const checked = checks.find((c) => c.provider_chosen === true) ?? checks.find((c) => typeof c.competition_providers === 'number' || c.open_status);
+  const competition: OpportunityInput['competition'] = checked
+    ? {
+        providers: typeof checked.competition_providers === 'number' ? checked.competition_providers : null,
+        provider_chosen: checked.provider_chosen === true,
+        open_status: (checked.open_status as 'open' | 'closed' | 'uncertain' | undefined) ?? null,
+      }
+    : null;
+
+  const score = scoreOpportunity({
+    focusIndustry: ['dental', 'home_services'].includes(String(biz.niche)),
+    place,
+    website,
+    competition,
     now,
     country: String(biz.country),
     countryActive: Boolean(country?.active),
@@ -223,12 +250,9 @@ export async function verifyBusiness(
     {
       status: 'scored',
       business_id: businessId,
-      intent: score.intent,
-      specificity: score.specificity,
-      fit: score.fit,
-      urgency: score.urgency,
-      decision_maker: score.decision_maker,
-      contact: score.contact,
+      ...score.points,
+      readiness_areas: Object.fromEntries(Object.entries(score.areas).map(([k, a]) => [k, `${a.level}: ${a.reason}`.slice(0, 500)])),
+      ready: score.ready,
       total: score.total,
       evidence_confidence: score.evidence_confidence,
       band: score.band,
@@ -236,9 +260,10 @@ export async function verifyBusiness(
         identity: gateText(score.gates.identity),
         evidence: gateText(score.gates.evidence),
         contact_route: gateText(score.gates.contact_route),
+        readiness: gateText(score.gates.readiness),
       },
       explanations: score.explanations,
-      model_version: MODEL_VERSION,
+      model_version: OPPORTUNITY_MODEL,
     },
     { now }
   );
@@ -268,6 +293,9 @@ export interface LatestScore {
   evidence_confidence: number | null;
   gate_results: Record<string, string>;
   explanations: Record<string, string>;
+  /** Six readiness areas (opportunity-v1): "strong: reason". */
+  readiness_areas: Record<string, string>;
+  ready: boolean | null;
   created: string;
   model_version: string;
 }
@@ -284,13 +312,15 @@ export async function latestScore(businessId: string): Promise<LatestScore | nul
     total: Number(s.total),
     band: String(s.band),
     points: Object.fromEntries(
-      ['intent', 'specificity', 'fit', 'urgency', 'pain', 'freshness', 'solution_fit', 'commercial', 'decision_maker', 'contact']
+      ['growth', 'problem', 'motivation', 'readiness', 'service_fit', 'capacity', 'access', 'competition', 'intent', 'specificity', 'fit', 'urgency', 'pain', 'freshness', 'solution_fit', 'commercial', 'decision_maker', 'contact']
         .filter((k) => typeof s[k] === 'number')
         .map((k) => [k, Number(s[k])])
     ),
     evidence_confidence: typeof s.evidence_confidence === 'number' ? s.evidence_confidence : null,
     gate_results: (s.gate_results as Record<string, string>) ?? {},
     explanations: (s.explanations as Record<string, string>) ?? {},
+    readiness_areas: (s.readiness_areas as Record<string, string>) ?? {},
+    ready: typeof s.ready === 'boolean' ? s.ready : null,
     created: toDate(s.created)?.toISOString() ?? '',
     model_version: String(s.model_version),
   };

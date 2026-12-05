@@ -91,8 +91,12 @@ test('gate: a verified, reachable active buyer is scored with a reason for every
   const s = (await latestScore(cap.business_id))!;
   assert.equal(s.total, r.score.total);
   assert.match(s.gate_results.identity, /^pass/);
-  assert.equal(Object.keys(s.explanations).length, 7);
-  assert.equal(s.points.intent, 35);
+  assert.equal(s.model_version, 'opportunity-v1');
+  assert.equal(Object.keys(s.explanations).length, 9);
+  assert.equal(s.points.motivation, 20); // asks for a provider, dated
+  assert.equal(Object.keys(s.readiness_areas).length, 6);
+  assert.match(s.readiness_areas.access, /^strong/); // owner named on the website, plus a public contact
+  assert.match(s.gate_results.readiness, /^pass/);
   assert.ok((s.evidence_confidence ?? 0) > 50);
   const detail = await leadDetail(cap.business_id);
   assert.equal(detail.signals[0].category, 'active_buyer');

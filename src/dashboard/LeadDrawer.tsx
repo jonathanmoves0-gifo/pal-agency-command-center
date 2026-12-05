@@ -5,6 +5,40 @@ import { api, type LeadDetail } from './api';
 import { Badge, Button, countryName, formatDate, nicheName, platformName, type Notice } from './ui';
 
 type Category = { key: string; label: string; max: number };
+/** Opportunity model (opportunity-v1): the blueprint's eight parts. */
+const OPPORTUNITY_CATEGORIES: Category[] = [
+  { key: 'growth', label: 'Growth or change', max: 15 },
+  { key: 'problem', label: 'Problem', max: 20 },
+  { key: 'motivation', label: 'Motivation to improve', max: 20 },
+  { key: 'readiness', label: 'Buying or project readiness', max: 15 },
+  { key: 'service_fit', label: 'PAL service fit', max: 10 },
+  { key: 'capacity', label: 'Capacity', max: 10 },
+  { key: 'access', label: 'Decision-maker and contact', max: 5 },
+  { key: 'competition', label: 'Competition and timing', max: 5 },
+];
+
+const AREAS: Array<{ key: string; label: string }> = [
+  { key: 'fit', label: 'A. Business fit' },
+  { key: 'growth', label: 'B. Growth or change' },
+  { key: 'problem', label: 'C. Problem' },
+  { key: 'motivation', label: 'D. Motivation' },
+  { key: 'capacity', label: 'E. Project capacity' },
+  { key: 'access', label: 'F. Decision-maker access' },
+];
+const LEVEL: Record<string, { label: string; tone: 'green' | 'indigo' | 'slate' | 'amber' }> = {
+  strong: { label: 'Strong', tone: 'green' },
+  supporting: { label: 'Supporting', tone: 'indigo' },
+  unknown: { label: 'Unknown', tone: 'slate' },
+  contradictory: { label: 'Contradictory', tone: 'amber' },
+};
+
+export function tierFor(total: number): string {
+  if (total >= 80) return 'Priority for review';
+  if (total >= 65) return 'Investigate further';
+  if (total >= 50) return 'Monitor';
+  return 'Deprioritise';
+}
+
 /** Buying-intent model (intent-v1). */
 const INTENT_CATEGORIES: Category[] = [
   { key: 'intent', label: 'Buying intent', max: 35 },
@@ -24,7 +58,7 @@ const OLD_CATEGORIES: Category[] = [
   { key: 'commercial', label: 'Commercial', max: 10 },
 ];
 
-const GATES: Record<string, string> = { identity: 'Real business', evidence: 'Current buying signal', contact_route: 'Contact route' };
+const GATES: Record<string, string> = { identity: 'Real business', evidence: 'Current buying signal', contact_route: 'Contact route', readiness: 'No contradictory evidence' };
 
 const SIGNAL_LABEL: Record<string, string> = {
   active_buyer: 'Active buyer',
@@ -85,7 +119,8 @@ export function LeadDrawer({ id, onClose, onChanged, notify }: { id: string; onC
   };
 
   const s = detail?.score;
-  const categories = s && 'intent' in s.points ? INTENT_CATEGORIES : OLD_CATEGORIES;
+  const categories = s && 'growth' in s.points ? OPPORTUNITY_CATEGORIES : s && 'intent' in s.points ? INTENT_CATEGORIES : OLD_CATEGORIES;
+  const gateKeys = Object.keys(GATES).filter((k) => s && k in s.gate_results);
   const gatesPassed = s ? !Object.values(s.gate_results).some((v) => v.startsWith('fail')) : false;
 
   return (
@@ -117,6 +152,8 @@ export function LeadDrawer({ id, onClose, onChanged, notify }: { id: string; onC
                     <span className="text-3xl font-semibold tabular-nums text-slate-900">{s.total}</span>
                     <span className="text-sm text-slate-500">/ 100</span>
                     <BandBadge band={s.band} gatesPassed={gatesPassed} />
+                    {s.model_version === 'opportunity-v1' && <Badge tone={s.total >= 65 ? 'green' : 'slate'}>{tierFor(s.total)}</Badge>}
+                    {s.ready === true && <Badge tone="green">Ready to buy (motivation strong, capacity shown)</Badge>}
                     <span className="text-xs text-slate-500">checked {formatDate(s.created)}</span>
                   </>
                 ) : (
@@ -142,14 +179,15 @@ export function LeadDrawer({ id, onClose, onChanged, notify }: { id: string; onC
                 )}
               </div>
               {s && (!gatesPassed || s.band === 'Rejected') && (
-                <p className="text-xs text-amber-700">Approve is locked: a lead must pass all three checks and score at least 50.</p>
+                <p className="text-xs text-amber-700">Approve is locked: a lead must pass every check and score at least 50.</p>
               )}
 
               {s && (
                 <section>
                   <h3 className="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-500">Checks (must all pass)</h3>
                   <ul className="space-y-2">
-                    {Object.entries(GATES).map(([k, label]) => {
+                    {gateKeys.map((k) => {
+                      const label = GATES[k];
                       const v = s.gate_results[k] ?? '';
                       const pass = v.startsWith('pass');
                       return (
@@ -163,6 +201,27 @@ export function LeadDrawer({ id, onClose, onChanged, notify }: { id: string; onC
                       );
                     })}
                   </ul>
+                </section>
+              )}
+
+              {s?.readiness_areas && Object.keys(s.readiness_areas).length > 0 && (
+                <section>
+                  <h3 className="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-500">Buying readiness (six areas)</h3>
+                  <ul className="space-y-2">
+                    {AREAS.map(({ key, label }) => {
+                      const v = s.readiness_areas?.[key] ?? 'unknown: Not checked.';
+                      const level = v.split(':')[0];
+                      const style = LEVEL[level] ?? LEVEL.unknown;
+                      return (
+                        <li key={key} className="flex flex-wrap items-start gap-2 text-sm">
+                          <span className="w-44 shrink-0 font-medium text-slate-900">{label}</span>
+                          <Badge tone={style.tone}>{style.label}</Badge>
+                          <span className="min-w-0 flex-1 text-xs text-slate-600">{v.slice(level.length + 1).trim()}</span>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                  <p className="mt-2 text-xs text-slate-500">Strong: a dated source says it. Supporting: an indirect source suggests it. Unknown: nothing found, never guessed. Contradictory blocks the lead until you decide.</p>
                 </section>
               )}
 

@@ -56,6 +56,9 @@ export interface LeadScore {
   evidence_confidence: number | null;
   gate_results: Record<string, string>;
   explanations: Record<string, string>;
+  /** Six readiness areas (opportunity-v1), each "strong|supporting|unknown|contradictory: reason". */
+  readiness_areas?: Record<string, string>;
+  ready?: boolean | null;
   created: string;
   model_version: string;
 }

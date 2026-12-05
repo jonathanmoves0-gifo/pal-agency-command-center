@@ -258,6 +258,11 @@ export function intentExpiry(r: Pick<IntentResult, 'cls' | 'deadline'>, publishe
   return new Date(published.getTime() + INTENT_EXPIRY_DAYS[r.cls] * 86_400_000);
 }
 
+/** The business says it wants to improve booking, follow-up or its systems. */
+export function wantsToImprove(text: string): boolean {
+  return MOTIVATION.test(text);
+}
+
 /** The poster speaks as the business ("I run…", "my clinic…"). Their own words, not proof. */
 export function ownerVoice(text: string): boolean {
   return OWNER_VOICE.test(text);
