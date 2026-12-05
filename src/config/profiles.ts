@@ -4,13 +4,19 @@
  */
 import countryFile from '../../config/country_profiles.json';
 import industryFile from '../../config/industry_profiles.json';
+import batchFile from '../../config/lead_batch.json';
 
 export const OUTREACH_CHANNELS = ['instagram', 'facebook', 'whatsapp_business', 'linkedin', 'email'] as const;
 export type OutreachChannel = (typeof OUTREACH_CHANNELS)[number];
 
+export const REGIONS = ['africa', 'international'] as const;
+export type Region = (typeof REGIONS)[number];
+
 export interface CountryProfile {
   code: string;
   name: string;
+  /** Which half of the lead batch this country's leads count towards. */
+  region: Region;
   active: boolean;
   currency: string;
   time_zone: string;
@@ -54,6 +60,7 @@ export function validateCountryProfiles(countries: unknown[]): string[] {
     else if (seen.has(c.code)) errors.push(`${at}: duplicate code`);
     else seen.add(c.code);
     if (typeof c?.name !== 'string' || !c.name.trim()) errors.push(`${at}: name is required`);
+    if (!(REGIONS as readonly string[]).includes(String(c?.region))) errors.push(`${at}: region must be africa or international`);
     if (typeof c?.active !== 'boolean') errors.push(`${at}: active must be true or false`);
     if (typeof c?.currency !== 'string' || !/^[A-Z]{3}$/.test(c.currency)) errors.push(`${at}: currency must be a 3-letter ISO code`);
     if (typeof c?.time_zone !== 'string' || !isValidTimeZone(c.time_zone)) errors.push(`${at}: unknown time_zone`);
@@ -105,6 +112,37 @@ export function getCountryProfile(code: string): CountryProfile | undefined {
   const normalized = upper === 'UK' ? 'GB' : upper;
   return COUNTRY_PROFILES.find((c) => c.code === normalized);
 }
+
+/** Region of a country code; unknown codes count as international. */
+export function regionOf(code: string): Region {
+  return getCountryProfile(code)?.region ?? 'international';
+}
+
+export interface LeadBatchTarget {
+  total: number;
+  regions: Record<Region, number>;
+}
+
+/** Validates config/lead_batch.json: region targets are whole numbers that add up to the total. */
+export function validateLeadBatch(raw: unknown): string[] {
+  const b = raw as Partial<LeadBatchTarget>;
+  const errors: string[] = [];
+  if (!Number.isInteger(b?.total) || (b.total as number) < 1) errors.push('total must be a whole number above 0');
+  let sum = 0;
+  for (const r of REGIONS) {
+    const n = b?.regions?.[r];
+    if (!Number.isInteger(n) || (n as number) < 0) errors.push(`regions.${r} must be a whole number`);
+    else sum += n as number;
+  }
+  if (errors.length === 0 && sum !== b.total) errors.push(`regions add up to ${sum}, but total is ${b.total}`);
+  return errors;
+}
+
+export const LEAD_BATCH: LeadBatchTarget = (() => {
+  const errors = validateLeadBatch(batchFile);
+  if (errors.length) throw new Error(`Invalid config/lead_batch.json:\n- ${errors.join('\n- ')}`);
+  return { total: batchFile.total, regions: batchFile.regions as Record<Region, number> };
+})();
 
 export function getIndustryProfile(code: string): IndustryProfile | undefined {
   return INDUSTRY_PROFILES.find((p) => p.code === code.trim().toLowerCase());

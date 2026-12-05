@@ -4,20 +4,22 @@
  */
 import { useCallback, useEffect, useState } from 'react';
 import type { User } from 'firebase/auth';
-import { CheckSquare, LayoutDashboard, LogOut, Plug, Search, Users } from 'lucide-react';
+import { CheckSquare, LayoutDashboard, LogOut, Plug, Search, Trophy, Users } from 'lucide-react';
 import { signOut, watchUser } from '../auth/firebaseClient';
-import { api, type Candidate, type Connector, type Lead, type Summary } from './api';
+import { api, type Candidate, type Connector, type Lead, type LeadBatch, type Summary } from './api';
 import { NoticeBar, type Notice } from './ui';
 import { OverviewPage } from './OverviewPage';
 import { FindLeadsPage } from './FindLeadsPage';
 import { ReviewPage } from './ReviewPage';
 import { LeadsPage } from './LeadsPage';
 import { ConnectionsPage } from './ConnectionsPage';
+import { BatchPage } from './BatchPage';
 
-export type Page = 'overview' | 'find' | 'review' | 'leads' | 'connections';
+export type Page = 'overview' | 'batch' | 'find' | 'review' | 'leads' | 'connections';
 
 export interface DashboardData {
   summary: Summary | null;
+  batch: LeadBatch | null;
   leads: Lead[];
   candidates: Candidate[];
   connectors: Connector[];
@@ -32,18 +34,20 @@ export interface PageProps {
 }
 
 const NAV: Array<{ id: Page; label: string; icon: typeof LayoutDashboard }> = [
-  { id: 'overview', label: 'Overview', icon: LayoutDashboard },
-  { id: 'find', label: 'Find leads', icon: Search },
+  { id: 'overview', label: 'Today', icon: LayoutDashboard },
+  { id: 'batch', label: 'Best 50', icon: Trophy },
   { id: 'review', label: 'Review posts', icon: CheckSquare },
-  { id: 'leads', label: 'Leads', icon: Users },
+  { id: 'find', label: 'Find leads', icon: Search },
+  { id: 'leads', label: 'All leads', icon: Users },
   { id: 'connections', label: 'Connections', icon: Plug },
 ];
 
 const TITLES: Record<Page, { title: string; subtitle: string }> = {
-  overview: { title: 'Overview', subtitle: 'Where your lead pipeline stands today.' },
+  overview: { title: 'Today', subtitle: 'Where your best 50 leads stand, and what to do next.' },
+  batch: { title: 'Best 50 leads', subtitle: 'The top 20 from Africa and the top 30 international, ranked by score. Only leads that passed every check.' },
   find: { title: 'Find leads', subtitle: 'Search social platforms, or add a business you saw yourself.' },
   review: { title: 'Review posts', subtitle: 'Posts found by search. Nothing becomes a lead until you confirm it.' },
-  leads: { title: 'Leads', subtitle: 'Every business saved in PAL, with the proof of where it was found.' },
+  leads: { title: 'All leads', subtitle: 'Every business saved in PAL, with the proof of where it was found.' },
   connections: { title: 'Connections', subtitle: 'Which sources are switched on, and this month\'s spending.' },
 };
 
@@ -51,14 +55,14 @@ export function Dashboard() {
   const [page, setPage] = useState<Page>('overview');
   const [user, setUser] = useState<User | null>(null);
   const [notice, setNotice] = useState<Notice>(null);
-  const [data, setData] = useState<DashboardData>({ summary: null, leads: [], candidates: [], connectors: [], loadError: null });
+  const [data, setData] = useState<DashboardData>({ summary: null, batch: null, leads: [], candidates: [], connectors: [], loadError: null });
 
   useEffect(() => watchUser(setUser), []);
 
   const refresh = useCallback(async () => {
     try {
-      const [summary, leads, candidates, conn] = await Promise.all([api.summary(), api.leads(), api.candidates(), api.connectors()]);
-      setData({ summary, leads, candidates, connectors: conn.connectors, loadError: null });
+      const [summary, batch, leads, candidates, conn] = await Promise.all([api.summary(), api.batch(), api.leads(), api.candidates(), api.connectors()]);
+      setData({ summary, batch, leads, candidates, connectors: conn.connectors, loadError: null });
     } catch (err) {
       setData((d) => ({ ...d, loadError: err instanceof Error ? err.message : String(err) }));
     }
@@ -97,6 +101,9 @@ export function Dashboard() {
             >
               <Icon className="h-4 w-4" />
               <span className="flex-1 text-left">{label}</span>
+              {id === 'batch' && data.batch && (
+                <span className="rounded-full bg-slate-700 px-2 py-0.5 text-xs font-medium text-white tabular-nums">{data.batch.funnel.in_batch}/{data.batch.target}</span>
+              )}
               {id === 'review' && toReview > 0 && (
                 <span className="rounded-full bg-indigo-500 px-2 py-0.5 text-xs font-medium text-white tabular-nums">{toReview}</span>
               )}
@@ -140,6 +147,7 @@ export function Dashboard() {
           <NoticeBar notice={notice} onClose={() => setNotice(null)} />
 
           {page === 'overview' && <OverviewPage {...props} />}
+          {page === 'batch' && <BatchPage {...props} />}
           {page === 'find' && <FindLeadsPage {...props} />}
           {page === 'review' && <ReviewPage {...props} />}
           {page === 'leads' && <LeadsPage {...props} />}

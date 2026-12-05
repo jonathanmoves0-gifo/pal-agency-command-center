@@ -33,6 +33,7 @@ import { confirmCandidate, dashboardCounts, pendingCandidates, rejectCandidate, 
 import { SchemaError } from './server/firestore/db';
 import { ApolloClient, lookupBusinessOnApollo } from './server/enrichment/apollo';
 import { decideLead, latestScore, leadDetail, verifyBusiness } from './server/verification/verify';
+import { leadBatch } from './server/batch/leadBatch';
 import firebaseConfig from './firebase-applet-config.json' with { type: 'json' };
 
 const __filename = fileURLToPath(import.meta.url);
@@ -354,6 +355,15 @@ async function startServer() {
         connectors_total: statuses.length,
         apollo: apollo.active,
       });
+    } catch (err) {
+      sendDiscoveryError(res, err);
+    }
+  });
+
+  // The best 50: 20 African + 30 international leads that passed every check.
+  app.get('/api/batch', async (_req, res) => {
+    try {
+      res.json(await leadBatch());
     } catch (err) {
       sendDiscoveryError(res, err);
     }

@@ -51,3 +51,14 @@ test('WhatsApp is allowed only where permitted and shown publicly by the busines
   assert.equal(isChannelAllowed('US', 'email'), true);
   assert.equal(isChannelAllowed('XX', 'email'), false);
 });
+
+test('every country belongs to a region; the batch target is 20 African + 30 international = 50', async () => {
+  const { LEAD_BATCH, regionOf, validateLeadBatch } = await import('./profiles');
+  assert.equal(regionOf('UG'), 'africa');
+  assert.equal(regionOf('ZA'), 'africa');
+  assert.equal(regionOf('US'), 'international');
+  assert.equal(regionOf('UK'), 'international');
+  assert.deepEqual(LEAD_BATCH, { total: 50, regions: { africa: 20, international: 30 } });
+  assert.ok(validateLeadBatch({ total: 50, regions: { africa: 15, international: 30 } })[0].includes('add up to 45'));
+  assert.ok(validateCountryProfiles([{ ...COUNTRY_PROFILES[0], region: 'europe' }]).some((e) => e.includes('region')));
+});

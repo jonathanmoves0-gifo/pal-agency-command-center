@@ -1,0 +1,9 @@
+{
+  "version": 1,
+  "note": "The lead batch PAL works towards: the best leads, ranked by score, split by region. Only leads that passed every check count.",
+  "total": 50,
+  "regions": {
+    "africa": 20,
+    "international": 30
+  }
+}

@@ -99,6 +99,31 @@ export interface RunResult {
   already_seen?: number;
 }
 
+export type Region = 'africa' | 'international';
+
+export interface BatchLead {
+  id: string;
+  name: string;
+  country: string;
+  region: Region;
+  niche: string;
+  status: string;
+  score: number | null;
+  band: string | null;
+  failed_checks: string[];
+  problem: { category: string; excerpt: string; source_url: string; platform: string; seen: string | null; expires: string | null } | null;
+  why: string;
+  contact: string;
+  scored_at: string | null;
+}
+
+export interface LeadBatch {
+  target: number;
+  regions: Record<Region, { target: number; picked: BatchLead[]; reserve: BatchLead[] }>;
+  not_ready: BatchLead[];
+  funnel: { posts_found: number; posts_waiting: number; posts_rejected: number; leads_saved: number; passed_checks: number; in_batch: number; approved: number };
+}
+
 async function readJson<T>(res: Response): Promise<T> {
   const body = (await res.json().catch(() => null)) as (T & { error?: string }) | null;
   if (!res.ok) throw new Error(body?.error || `Request failed (${res.status})`);
@@ -116,6 +141,7 @@ const post = (url: string, body?: unknown) =>
 
 export const api = {
   summary: async () => readJson<Summary>(await authFetch('/api/dashboard/summary')),
+  batch: async () => readJson<LeadBatch>(await authFetch('/api/batch')),
   connectors: async () => readJson<{ connectors: Connector[]; apollo?: boolean }>(await authFetch('/api/discovery/connectors')),
   leads: async (limit = 100) =>
     (await readJson<{ businesses: Lead[] }>(await authFetch(`/api/discovery/recent?limit=${limit}`))).businesses,

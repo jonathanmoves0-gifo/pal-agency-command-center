@@ -121,3 +121,33 @@ const PLATFORM_LABELS: Record<string, string> = {
   manual: 'Manual',
 };
 export const platformName = (p: string) => PLATFORM_LABELS[p] ?? p;
+
+export const SIGNAL_NAMES: Record<string, string> = {
+  complaint: 'Customers complain they get no answer',
+  hiring: 'Hiring a receptionist / front desk',
+  social_question: 'Customers asking how to book',
+  ads: 'Running ads',
+  site_change: 'Changed their website',
+};
+
+/** "today", "3 days ago", "in 4 days". */
+export function relativeDay(iso: string | null | undefined, now = new Date()): string {
+  if (!iso) return '';
+  const t = new Date(iso).getTime();
+  if (Number.isNaN(t)) return '';
+  const days = Math.round((t - now.getTime()) / 86_400_000);
+  if (days === 0) return 'today';
+  if (days === -1) return 'yesterday';
+  if (days === 1) return 'tomorrow';
+  return days < 0 ? `${-days} days ago` : `in ${days} days`;
+}
+
+export function Progress({ value, max, tone = 'indigo' }: { value: number; max: number; tone?: 'indigo' | 'emerald' | 'amber' | 'red' }) {
+  const pct = max > 0 ? Math.min(100, (value / max) * 100) : 0;
+  const color = { indigo: 'bg-indigo-500', emerald: 'bg-emerald-500', amber: 'bg-amber-500', red: 'bg-red-500' }[tone];
+  return (
+    <div className="h-2 overflow-hidden rounded-full bg-slate-100" role="progressbar" aria-valuenow={value} aria-valuemax={max}>
+      <div className={`h-full rounded-full ${color}`} style={{ width: `${pct}%` }} />
+    </div>
+  );
+}
