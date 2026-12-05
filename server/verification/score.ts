@@ -98,7 +98,9 @@ const quote = (s: string) => `"${s.replace(/\s+/g, ' ').trim().slice(0, 140)}${s
 
 export function scoreLead(input: ScoreInput): ScoreResult {
   const active = input.signals.filter((s) => s.expiry.getTime() > input.now.getTime());
-  const qualifying = active.filter((s) => QUALIFYING.includes(s.cls));
+  // Freshness is a gate (Audit & Plan v5.0 §6): a buying signal with no known date cannot count as current.
+  const undated = active.filter((s) => QUALIFYING.includes(s.cls) && !s.dateKnown);
+  const qualifying = active.filter((s) => QUALIFYING.includes(s.cls) && s.dateKnown);
   // The strongest current signal decides intent, specificity and urgency.
   const best = [...active].sort((a, b) => INTENT_POINTS[b.cls] - INTENT_POINTS[a.cls] || b.specificity - a.specificity || b.date.getTime() - a.date.getTime())[0];
 
@@ -111,6 +113,8 @@ export function scoreLead(input: ScoreInput): ScoreResult {
   let evidence: GateResult;
   if (qualifying.length) {
     evidence = { pass: true, reason: `${qualifying.length} current buying signal${qualifying.length === 1 ? '' : 's'} (${[...new Set(qualifying.map((s) => INTENT_LABEL[s.cls].toLowerCase()))].join(', ')}) with a source link.` };
+  } else if (undated.length) {
+    evidence = { pass: false, reason: 'The buying signal has no known post date, so PAL cannot tell if it is still current. Record the date it was posted.' };
   } else if (active.length) {
     evidence = { pass: false, reason: `Only supporting signals (${[...new Set(active.map((s) => INTENT_LABEL[s.cls].toLowerCase()))].join(', ')}). Hiring, vacancies and business news are never enough buying evidence alone.` };
   } else if (input.signals.length) {

@@ -80,11 +80,32 @@ export interface Candidate {
   service: string;
   campaign: string;
   published_date: string | null;
+  date_source: DateSource | null;
   created: string;
+  last_verified_at: string | null;
+  last_update_at: string | null;
+  last_buyer_activity_at: string | null;
+  last_competition_check_at: string | null;
+  open_status: OpenStatus | null;
+  competition_providers: number | null;
+  provider_chosen: boolean | null;
+  check_note: string;
+  freshness: { band: FreshBand; label: string; age_days: number | null; active: boolean; proven: boolean; expires: string | null; reason: string };
   intent: { cls: IntentClass; label: string; matched: string; reason: string; service: string | null; deadline: string | null; urgent: boolean };
 }
 
 export type IntentClass = 'A' | 'B' | 'C' | 'D' | 'E' | 'F';
+export type FreshBand = 'hot' | 'warm' | 'cooling' | 'old' | 'expired' | 'unknown';
+export type DateSource = 'page' | 'url_id' | 'founder' | 'search' | 'snippet';
+export type OpenStatus = 'open' | 'closed' | 'uncertain';
+export interface CheckInput {
+  post_date?: string;
+  last_activity_date?: string;
+  open_status?: OpenStatus;
+  competition_providers?: number;
+  provider_chosen?: boolean;
+  note?: string;
+}
 export type PalService = 'automation' | 'intelligence' | 'digital';
 
 export interface SearchQuality {
@@ -127,7 +148,7 @@ export interface BatchLead {
   score: number | null;
   band: string | null;
   failed_checks: string[];
-  problem: { category: string; excerpt: string; source_url: string; platform: string; seen: string | null; expires: string | null } | null;
+  problem: { category: string; excerpt: string; source_url: string; platform: string; seen: string | null; expires: string | null; band: FreshBand; band_reason: string } | null;
   why: string;
   contact: string;
   scored_at: string | null;
@@ -172,8 +193,14 @@ export const api = {
   }) => readJson<CaptureResult>(await post('/api/discovery/capture', input)),
   run: async (connector: string, opts: { country?: string; niche?: string; city?: string; service?: PalService; market?: Region }) =>
     readJson<RunResult>(await post('/api/discovery/run', { connector, ...opts })),
-  confirm: async (id: string, business_name: string, extra_link: string, country: string) =>
-    readJson<CaptureResult>(await post(`/api/discovery/candidates/${id}/confirm`, { business_name, extra_link, country })),
+  confirm: async (id: string, business_name: string, extra_link: string, country: string, post_date: string) =>
+    readJson<CaptureResult>(await post(`/api/discovery/candidates/${id}/confirm`, { business_name, extra_link, country, post_date })),
+  check: async (id: string, input: CheckInput) => readJson<Candidate>(await post(`/api/discovery/candidates/${id}/check`, input)),
+  recheck: async (id: string) =>
+    readJson<{ opened: boolean; date_found: boolean; closed: boolean; note: string }>(await post(`/api/discovery/candidates/${id}/recheck`)),
+  refreshDates: async () =>
+    readJson<{ checked: number; dated: number; closed: number; opened: number }>(await post('/api/discovery/candidates/refresh-dates')),
+  rejectExpired: async () => readJson<{ rejected: number }>(await post('/api/discovery/candidates/reject-expired')),
   rejectClasses: async (classes: IntentClass[]) => readJson<{ rejected: number }>(await post('/api/discovery/candidates/reject-classes', { classes })),
   quality: async () => readJson<SearchQuality>(await authFetch('/api/discovery/quality')),
   reject: async (id: string) => readJson<{ ok: boolean }>(await post(`/api/discovery/candidates/${id}/reject`)),

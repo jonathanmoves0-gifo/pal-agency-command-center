@@ -124,3 +124,11 @@ test('WhatsApp counts only when the business shows it publicly', () => {
   assert.equal(shown.gates.contact_route.pass, true);
   assert.equal(shown.contact, 3);
 });
+
+test('freshness gate: a buyer post with no known date fails the evidence gate', () => {
+  const r = scoreLead(base({ signals: [sig(BUYER, 2, false)] }));
+  assert.equal(r.gates.evidence.pass, false);
+  assert.match(r.gates.evidence.reason, /no known post date/);
+  assert.equal(r.band, 'Rejected');
+  assert.equal(scoreLead(base({ signals: [sig(BUYER, 2, true)] })).gates.evidence.pass, true);
+});

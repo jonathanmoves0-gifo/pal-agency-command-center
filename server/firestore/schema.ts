@@ -55,6 +55,7 @@ export const PLATFORMS = ['instagram', 'facebook', 'tiktok', 'linkedin', 'reddit
 export const CHANNELS = ['instagram', 'facebook', 'whatsapp_business', 'linkedin', 'email'] as const;
 export const BANDS = ['A+', 'A', 'B', 'C', 'Rejected'] as const;
 export const INTENT_CLASSES = ['A', 'B', 'C', 'D', 'E', 'F'] as const;
+export const OPEN_STATUSES = ['open', 'closed', 'uncertain'] as const;
 export const SERVICES = ['automation', 'intelligence', 'digital'] as const;
 /** Old problem signals (kept for history) and buying-intent signals. */
 export const SIGNAL_CATEGORIES = ['ads', 'hiring', 'complaint', 'site_change', 'social_question', 'active_buyer', 'vendor_evaluation', 'problem_aware', 'business_trigger', 'weak'] as const;
@@ -135,6 +136,18 @@ export const COLLECTIONS = {
       reviewer_decision: req(20, { enum: ['pending', 'accepted', 'rejected'] }),
       reviewed_by: str(200),
       business_id: id(false),
+      // Freshness (Audit & Plan v5.0 §6): where the date came from, and the
+      // other five dates kept beside the publication date ("created" = discovered).
+      date_source: str(10, { enum: ['page', 'url_id', 'founder', 'search', 'snippet'] }),
+      last_verified_at: when(),
+      last_update_at: when(),
+      last_buyer_activity_at: when(),
+      last_competition_check_at: when(),
+      open_status: str(12, { enum: OPEN_STATUSES }),
+      check_note: str(300),
+      // Competition (§10): distinct providers seen replying, and whether one was chosen.
+      competition_providers: num(0, 1000, false, true),
+      provider_chosen: { type: 'boolean' },
     },
   },
   signals: {

@@ -7,6 +7,7 @@
 import { LEAD_BATCH, REGIONS, regionOf, type Region } from '../../src/config/profiles';
 import { getDb } from '../firestore/db';
 import { latestScore } from '../verification/verify';
+import { freshness, type FreshBand, type SignalKind } from '../verification/freshness';
 
 export interface BatchLead {
   id: string;
@@ -19,7 +20,7 @@ export interface BatchLead {
   band: string | null;
   /** Failed checks, in plain words. Empty when every check passed. */
   failed_checks: string[];
-  problem: { category: string; excerpt: string; source_url: string; platform: string; seen: string | null; expires: string | null } | null;
+  problem: { category: string; excerpt: string; source_url: string; platform: string; seen: string | null; expires: string | null; band: FreshBand; band_reason: string } | null;
   /** One line on why the lead scored as it did. */
   why: string;
   contact: string;
@@ -92,17 +93,27 @@ async function loadLeads(limit = 500): Promise<BatchLead[]> {
       if (sig) {
         const evId = (sig.evidence_ids as string[] | undefined)?.[0];
         const ev = evId ? await db.collection('evidence_records').doc(evId).get() : null;
+        const seen = iso(ev?.get('published_date'));
+        const kind: SignalKind = sig.category === 'problem_aware' || sig.category === 'complaint' ? 'problem' : sig.category === 'business_trigger' ? 'growth' : 'buyer';
+        const expiresAt = iso(sig.expiry_date);
+        // Leads are confirmed with a proven date (page, post ID or Jonathan), so a stored date counts as proven.
+        const fresh = freshness({ kind, published: seen ? new Date(seen) : null, dateSource: seen ? 'founder' : null, now: new Date() });
+        const deadlinePassed = expiresAt !== null && Date.parse(expiresAt) < Date.now();
         problem = {
+          band: deadlinePassed ? 'expired' : fresh.band,
+          band_reason: deadlinePassed ? 'Its window or deadline has passed.' : fresh.reason,
           category: String(sig.category),
           excerpt: String(ev?.get('excerpt') ?? ''),
           source_url: String(ev?.get('source_url') ?? ''),
           platform: String(ev?.get('platform') ?? ''),
-          seen: iso(ev?.get('published_date')) ?? iso(ev?.get('observed_date')),
+          seen: seen ?? iso(ev?.get('observed_date')),
           expires: iso(sig.expiry_date),
         };
       }
       const failed = score ? Object.entries(score.gate_results).filter(([, v]) => v.startsWith('fail')).map(([k]) => CHECK_NAMES[k] ?? k.replace(/_/g, ' ')) : [];
       if (score && score.band === 'Rejected' && failed.length === 0) failed.push('scored under 50 points');
+      // Freshness is a gate: a score made while the signal was current does not keep it current.
+      if (score && problem?.band === 'expired' && !failed.includes('buying signal expired')) failed.push('buying signal expired');
       const country = String(d.get('country'));
       return {
         id: d.id,

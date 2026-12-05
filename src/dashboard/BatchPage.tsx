@@ -9,6 +9,7 @@ import type { PageProps } from './Dashboard';
 import { api, type BatchLead, type Region } from './api';
 import { Badge, Button, Card, Empty, Progress, SIGNAL_NAMES, countryName, nicheName, platformName, relativeDay } from './ui';
 import { BandBadge, LeadDrawer } from './LeadDrawer';
+import { BAND_STYLE } from './ReviewPage';
 
 export const REGION_NAMES: Record<Region, string> = { africa: 'Africa', international: 'International' };
 
@@ -112,9 +113,12 @@ function RegionTable({
                   <td className="max-w-md px-5 py-3">
                     {l.problem ? (
                       <>
-                        <p className="text-slate-800">{SIGNAL_NAMES[l.problem.category] ?? l.problem.category}</p>
+                        <p className="flex items-center gap-2 text-slate-800">
+                          {SIGNAL_NAMES[l.problem.category] ?? l.problem.category}
+                          <span title={l.problem.band_reason}><Badge tone={BAND_STYLE[l.problem.band].tone}>{BAND_STYLE[l.problem.band].label}</Badge></span>
+                        </p>
                         <p className="text-xs text-slate-500">
-                          {l.problem.seen && `Seen ${relativeDay(l.problem.seen)}`}
+                          {l.problem.seen && `Posted ${relativeDay(l.problem.seen)}`}
                           {l.problem.expires && ` · goes stale ${relativeDay(l.problem.expires)}`}
                           {l.problem.source_url && (
                             <a href={l.problem.source_url} target="_blank" rel="noreferrer noopener" onClick={(e) => e.stopPropagation()} className="ml-2 inline-flex items-center gap-0.5 text-indigo-600 hover:text-indigo-800">

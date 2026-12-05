@@ -150,7 +150,7 @@ async function fetchRobotsTxt(robotsUrl: string, signal?: AbortSignal) {
   return { status: res.status, text: res.text };
 }
 
-async function fetchTextBounded(
+export async function fetchTextBounded(
   url: string,
   timeoutMs: number,
   userAgent = PAL_USER_AGENT,

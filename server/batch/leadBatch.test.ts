@@ -53,8 +53,8 @@ test('only leads that passed every check count; the rest are listed with a reaso
 });
 
 test('equal scores: the fresher problem ranks first', () => {
-  const old = lead({ id: 'old', problem: { category: 'hiring', excerpt: '', source_url: '', platform: 'instagram', seen: '2026-12-01T00:00:00Z', expires: null } });
-  const fresh = lead({ id: 'fresh', problem: { category: 'hiring', excerpt: '', source_url: '', platform: 'instagram', seen: '2026-12-03T00:00:00Z', expires: null } });
+  const old = lead({ id: 'old', problem: { category: 'hiring', excerpt: '', source_url: '', platform: 'instagram', seen: '2026-12-01T00:00:00Z', expires: null, band: 'warm', band_reason: '' } });
+  const fresh = lead({ id: 'fresh', problem: { category: 'hiring', excerpt: '', source_url: '', platform: 'instagram', seen: '2026-12-03T00:00:00Z', expires: null, band: 'hot', band_reason: '' } });
   assert.deepEqual(selectBatch([old, fresh], target).regions.africa.picked.map((l) => l.id), ['fresh', 'old']);
 });
 

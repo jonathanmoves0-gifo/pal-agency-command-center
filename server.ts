@@ -29,7 +29,8 @@ import { connectorStatuses, type DiscoveryConnector } from './server/discovery/c
 import { YouTubeConnector } from './server/discovery/youtube';
 import { IntentSearchConnector } from './server/discovery/intentSearch';
 import { GoogleMapsConnector } from './server/discovery/googleMaps';
-import { confirmCandidate, dashboardCounts, pendingCandidates, rejectCandidate, rejectClasses, saveCandidates, searchQuality } from './server/discovery/candidates';
+import { confirmCandidate, dashboardCounts, pendingCandidates, recheckCandidate, recordCheck, refreshDates, rejectCandidate, rejectClasses, rejectExpired, saveCandidates, searchQuality, type PageFetcher } from './server/discovery/candidates';
+import { fetchTextBounded } from './server/webCrawler';
 import { SchemaError } from './server/firestore/db';
 import { ApolloClient, lookupBusinessOnApollo } from './server/enrichment/apollo';
 import { decideLead, latestScore, leadDetail, verifyBusiness } from './server/verification/verify';
@@ -374,7 +375,7 @@ async function startServer() {
 
   app.get('/api/discovery/candidates', async (_req, res) => {
     try {
-      res.json({ candidates: await pendingCandidates(50) });
+      res.json({ candidates: await pendingCandidates(100) });
     } catch (err) {
       sendDiscoveryError(res, err);
     }
@@ -385,7 +386,12 @@ async function startServer() {
     try {
       const result = await confirmCandidate(
         String(req.params.id),
-        { business_name: String(b.business_name ?? ''), extra_link: b.extra_link ? String(b.extra_link) : undefined, country: b.country ? String(b.country) : undefined },
+        {
+          business_name: String(b.business_name ?? ''),
+          extra_link: b.extra_link ? String(b.extra_link) : undefined,
+          country: b.country ? String(b.country) : undefined,
+          post_date: b.post_date ? String(b.post_date) : undefined,
+        },
         req.palUser?.email ?? 'unknown'
       );
       // Check and score the new lead straight away (website, identity, signals, gates).
@@ -405,6 +411,62 @@ async function startServer() {
     }
     try {
       res.json({ rejected: await rejectClasses(classes, req.palUser?.email ?? 'unknown') });
+    } catch (err) {
+      sendDiscoveryError(res, err);
+    }
+  });
+
+  // Freshness (Audit & Plan v5.0 §6). Pages are opened politely: robots.txt,
+  // public addresses only, 1 MB and 12 seconds at most.
+  const fetchPage: PageFetcher = (url) => fetchTextBounded(url, 12_000);
+
+  // Reject every waiting post past its freshness window. Marked rejected, never deleted.
+  app.post('/api/discovery/candidates/reject-expired', async (req, res) => {
+    try {
+      res.json({ rejected: await rejectExpired(req.palUser?.email ?? 'unknown') });
+    } catch (err) {
+      sendDiscoveryError(res, err);
+    }
+  });
+
+  // Find dates for waiting posts: post IDs first, then the pages PAL may open.
+  app.post('/api/discovery/candidates/refresh-dates', async (req, res) => {
+    try {
+      res.json(await refreshDates(fetchPage, req.palUser?.email ?? 'unknown', { limit: 80 }));
+    } catch (err) {
+      sendDiscoveryError(res, err);
+    }
+  });
+
+  // Recheck one post before it is confirmed or approached.
+  app.post('/api/discovery/candidates/:id/recheck', async (req, res) => {
+    try {
+      res.json(await recheckCandidate(String(req.params.id), fetchPage, req.palUser?.email ?? 'unknown'));
+    } catch (err) {
+      sendDiscoveryError(res, err);
+    }
+  });
+
+  // Jonathan opened the post: its date, whether it is still open, and the competition he saw.
+  app.post('/api/discovery/candidates/:id/check', async (req, res) => {
+    const b = req.body ?? {};
+    const status = ['open', 'closed', 'uncertain'].includes(String(b.open_status)) ? (String(b.open_status) as 'open' | 'closed' | 'uncertain') : undefined;
+    const providers = b.competition_providers === '' || b.competition_providers === undefined || b.competition_providers === null ? undefined : Number(b.competition_providers);
+    try {
+      res.json(
+        await recordCheck(
+          String(req.params.id),
+          {
+            post_date: b.post_date ? String(b.post_date) : undefined,
+            last_activity_date: b.last_activity_date ? String(b.last_activity_date) : undefined,
+            open_status: status,
+            competition_providers: providers,
+            provider_chosen: typeof b.provider_chosen === 'boolean' ? b.provider_chosen : undefined,
+            note: b.note ? String(b.note) : undefined,
+          },
+          req.palUser?.email ?? 'unknown'
+        )
+      );
     } catch (err) {
       sendDiscoveryError(res, err);
     }

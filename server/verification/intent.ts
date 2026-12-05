@@ -149,7 +149,7 @@ function specificsOf(text: string): string[] {
   return found;
 }
 
-function deadlineOf(text: string): string | null {
+export function deadlineOf(text: string): string | null {
   const m = text.match(DEADLINE);
   if (!m) return null;
   const d = new Date(`${m[1]} ${m[2]} ${m[3]} 23:59:00 UTC`);

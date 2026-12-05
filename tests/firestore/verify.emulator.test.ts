@@ -49,6 +49,23 @@ before(async () => {
   for (const c of await db.listCollections()) await db.recursiveDelete(c);
 });
 
+test('freshness gate: the same buyer post with no known date fails the evidence gate', async () => {
+  const cap = await captureBusiness(
+    {
+      link: 'https://www.instagram.com/smiledentalkla/p/xyz',
+      business_name: 'Smile Dental',
+      extra_links: ['https://smiledental.ug'],
+      country: 'UG',
+      niche: 'dental',
+      what_you_saw: 'Post: "We are looking for someone to set up an online booking system and WhatsApp chatbot for our clinic"',
+    },
+    { actor: 'owner@pal.example', now }
+  );
+  const r = await verifyBusiness(cap.business_id, { actor: 'owner@pal.example', now, audit: fakeSite({ emails: ['hello@smiledental.ug'], socialLinks: [], decisionMakers: [] }) });
+  assert.equal(r.score.gates.evidence.pass, false);
+  assert.match(r.score.gates.evidence.reason, /no known post date/);
+});
+
 test('gate: a verified, reachable active buyer is scored with a reason for every point, and can be approved', async () => {
   const cap = await captureBusiness(
     {
@@ -58,6 +75,8 @@ test('gate: a verified, reachable active buyer is scored with a reason for every
       country: 'UG',
       niche: 'dental',
       what_you_saw: 'Post: "We are looking for someone to set up an online booking system and WhatsApp chatbot for our clinic"',
+      // Freshness gate: the post date is known (posted two days ago).
+      published_date: new Date(now.getTime() - 2 * 86_400_000).toISOString(),
     },
     { actor: 'owner@pal.example', now }
   );
