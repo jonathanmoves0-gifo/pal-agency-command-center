@@ -105,12 +105,59 @@ export function FindLeadsPage({ data, refresh, notify, go }: PageProps) {
         )}
       </Card>
 
+      {intentOn && <OpportunityHunt market={market} refresh={refresh} notify={notify} go={go} searching={searching} setSearching={setSearching} loadQuality={loadQuality} />}
+
       <QualityCard q={quality} />
 
       <Fallbacks data={data} refresh={refresh} notify={notify} searching={searching} setSearching={setSearching} />
 
       <CaptureForm refresh={refresh} notify={notify} />
     </div>
+  );
+}
+
+/** Opportunity hunters (Audit & Plan v5.0 §5): growth, operations and technology signals in the two first industries. */
+function OpportunityHunt({ market, refresh, notify, go, searching, setSearching, loadQuality }: Pick<PageProps, 'refresh' | 'notify' | 'go'> & {
+  market: Region;
+  searching: string | null;
+  setSearching: (s: string | null) => void;
+  loadQuality: () => Promise<void>;
+}) {
+  const hunts = industries.filter((i) => i.code === 'dental' || i.code === 'home_services');
+  const run = async (niche: string, name: string) => {
+    const key = `hunt:${niche}`;
+    setSearching(key);
+    notify(null);
+    try {
+      const r = await api.run('intent_search', { niche, market, hunt: 'opportunities' });
+      await refresh();
+      await loadQuality();
+      const c = r.by_class;
+      const mix = c ? ` Buyers: ${c.A + c.B}, problem or plans to improve: ${c.C}, growth news: ${c.D}, weak or irrelevant: ${c.E + c.F}.` : '';
+      notify({ kind: (r.to_review ?? 0) > 0 ? 'ok' : 'warn', text: `${name}: ${r.found} results, ${r.to_review ?? 0} new to review.${mix}` });
+      if ((r.to_review ?? 0) > 0) go('review');
+    } catch (err) {
+      notify({ kind: 'error', text: err instanceof Error ? err.message : String(err) });
+    } finally {
+      setSearching(null);
+    }
+  };
+  return (
+    <Card title="Find businesses that are growing or changing systems">
+      <p className="mb-4 text-sm text-slate-600">
+        Looks for new branches and openings, owners planning to improve booking or follow-up, and businesses choosing new practice or field-service software, from the last 60 days. Same Google index as above; about $0.07 a search.
+      </p>
+      <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+        {hunts.map((i) => (
+          <div key={i.code} className="flex items-center justify-between gap-3 rounded-lg border border-slate-200 p-4">
+            <p className="text-sm font-semibold text-slate-900">{i.name}</p>
+            <Button variant="secondary" disabled={searching !== null} onClick={() => void run(i.code, i.name)}>
+              {searching === `hunt:${i.code}` ? 'Searching… (up to 2 min)' : `Search ${market === 'africa' ? 'Africa' : 'International'}`}
+            </Button>
+          </div>
+        ))}
+      </div>
+    </Card>
   );
 }
 

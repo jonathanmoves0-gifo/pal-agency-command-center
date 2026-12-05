@@ -124,7 +124,8 @@ const day = (iso: string | null) => (iso ? iso.slice(0, 10) : '');
 
 function CandidateCard({ c, refresh, notify }: { c: Candidate } & Pick<PageProps, 'refresh' | 'notify'>) {
   const proven = Boolean(c.date_source && PROOF.includes(c.date_source));
-  const [name, setName] = useState('');
+  // A business-list signal already names the business (from its Maps place).
+  const [name, setName] = useState(c.connector === 'business_scan' ? c.title : '');
   const [profile, setProfile] = useState('');
   const [country, setCountry] = useState(c.country);
   const [postDate, setPostDate] = useState(proven ? day(c.published_date) : '');

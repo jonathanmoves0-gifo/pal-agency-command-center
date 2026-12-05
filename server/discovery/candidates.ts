@@ -58,6 +58,9 @@ export interface Candidate {
   competition_providers: number | null;
   provider_chosen: boolean | null;
   check_note: string;
+  /** Business-first signals: the business in PAL's list and a link that identifies it. */
+  prospect_id: string | null;
+  identity_link: string | null;
   freshness: Freshness;
   intent: { cls: IntentClass; label: string; matched: string; reason: string; service: string | null; deadline: string | null; urgent: boolean };
 }
@@ -91,7 +94,10 @@ export async function saveCandidates(
       item.country ??
       detectCountry(item.excerpt, ctx.query.market as Region | undefined) ??
       (getCountryProfile(ctx.query.country ?? '') ? ctx.query.country : null);
-    const dated = firstDate(item, now);
+    const dated =
+      item.date_source && item.published_date && !Number.isNaN(Date.parse(item.published_date))
+        ? { date: new Date(item.published_date), source: item.date_source as DateSource }
+        : firstDate(item, now);
     try {
       await createRecord(
         'discovery_candidates',
@@ -109,6 +115,8 @@ export async function saveCandidates(
           ...(dated ? { published_date: dated.date, date_source: dated.source } : {}),
           ...(item.service ? { service: item.service } : {}),
           ...(item.campaign ? { campaign: item.campaign } : {}),
+          ...(item.prospect_id ? { prospect_id: item.prospect_id } : {}),
+          ...(item.identity_link ? { identity_link: item.identity_link } : {}),
           intent_class: intent.cls,
           reviewer_decision: 'pending',
         },
@@ -174,6 +182,8 @@ function toCandidate(id: string, x: Record<string, unknown>, now = new Date()): 
     competition_providers: typeof x.competition_providers === 'number' ? x.competition_providers : null,
     provider_chosen: typeof x.provider_chosen === 'boolean' ? x.provider_chosen : null,
     check_note: String(x.check_note ?? ''),
+    prospect_id: x.prospect_id ? String(x.prospect_id) : null,
+    identity_link: x.identity_link ? String(x.identity_link) : null,
     freshness: fresh,
     intent: { cls: r.cls, label: r.label, matched: r.matched, reason: r.reason, service: r.service, deadline: r.deadline, urgent: r.urgent },
   };
@@ -426,7 +436,7 @@ export async function confirmCandidate(
     {
       link: String(c.url),
       business_name: input.business_name,
-      extra_links: input.extra_link?.trim() ? [input.extra_link.trim()] : [],
+      extra_links: input.extra_link?.trim() ? [input.extra_link.trim()] : c.identity_link ? [String(c.identity_link)] : [],
       country,
       niche: String(c.niche || 'general'),
       what_you_saw: String(c.snippet || c.title || 'Public post found by search'),

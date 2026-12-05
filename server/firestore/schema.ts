@@ -56,6 +56,7 @@ export const CHANNELS = ['instagram', 'facebook', 'whatsapp_business', 'linkedin
 export const BANDS = ['A+', 'A', 'B', 'C', 'Rejected'] as const;
 export const INTENT_CLASSES = ['A', 'B', 'C', 'D', 'E', 'F'] as const;
 export const OPEN_STATUSES = ['open', 'closed', 'uncertain'] as const;
+export const CAMPAIGNS = ['buyer', 'procurement', 'evaluation', 'problem', 'growth', 'operations', 'technology', 'reviews', 'website'] as const;
 export const SERVICES = ['automation', 'intelligence', 'digital'] as const;
 /** Old problem signals (kept for history) and buying-intent signals. */
 export const SIGNAL_CATEGORIES = ['ads', 'hiring', 'complaint', 'site_change', 'social_question', 'active_buyer', 'vendor_evaluation', 'problem_aware', 'business_trigger', 'weak'] as const;
@@ -116,6 +117,39 @@ export const COLLECTIONS = {
       kind: req(20, { enum: ['observed', 'indication', 'confirmed'] }),
     },
   },
+  // The business list (Audit & Plan v5.0 §5, "Business Universe"): real
+  // businesses in the target industries, from Google Maps, before any of
+  // them is a lead. Scanned for growth and problem signals; never contacted.
+  prospects: {
+    immutable: ['place_id'],
+    fields: {
+      name: req(160),
+      country: req(2, { pattern: /^[A-Z]{2}$/ }),
+      city: str(120),
+      niche: req(40, { pattern: /^[a-z][a-z0-9_]*$/ }),
+      place_id: req(200),
+      maps_url: url(true),
+      website: url(false),
+      phone: str(60),
+      address: str(300),
+      category: str(120),
+      rating: num(0, 5, false),
+      reviews_count: num(0, 1_000_000, false, true),
+      // Listings with the same name found in the same search (a chain or several branches).
+      branches: num(1, 1000, false, true),
+      website_status: str(20, { enum: ['unscanned', 'none', 'scanned', 'unreachable', 'blocked'] }),
+      online_booking: { type: 'boolean' },
+      live_chat: { type: 'boolean' },
+      whatsapp_link: { type: 'boolean' },
+      enquiry_form: { type: 'boolean' },
+      booking_tools: list(10, 60),
+      reviews_checked: num(0, 1000, false, true),
+      signal_count: num(0, 1000, false, true),
+      last_signal_at: when(),
+      last_scanned_at: when(),
+      last_reviews_at: when(),
+    },
+  },
   // Posts found by web search, waiting for Jonathan to confirm or reject
   // (v4.4: TikTok, Reddit etc. "web search finds public posts; Jonathan confirms each one").
   discovery_candidates: {
@@ -131,7 +165,10 @@ export const COLLECTIONS = {
       niche: req(40, { pattern: /^[a-z][a-z0-9_]*$/ }),
       published_date: when(),
       service: str(20, { enum: SERVICES }),
-      campaign: str(20, { enum: ['buyer', 'procurement', 'evaluation', 'problem'] }),
+      campaign: str(20, { enum: CAMPAIGNS }),
+      // Business-first signals: the business in PAL's list it belongs to, and a link that identifies it.
+      prospect_id: id(false),
+      identity_link: url(false),
       intent_class: str(1, { enum: INTENT_CLASSES }),
       reviewer_decision: req(20, { enum: ['pending', 'accepted', 'rejected'] }),
       reviewed_by: str(200),

@@ -14,6 +14,7 @@
  * Rule-based on purpose: free, instant and every class comes with the exact
  * words that decided it. Nothing is guessed: no match means F.
  */
+import { GROWTH, reviewProblem, websiteSignal } from './signals';
 
 export type IntentClass = 'A' | 'B' | 'C' | 'D' | 'E' | 'F';
 export type PalService = 'automation' | 'intelligence' | 'digital';
@@ -57,7 +58,7 @@ const SERVICE_TERMS: Record<PalService, RegExp> = {
   intelligence:
     /\b(ai[- ]?(assistant|agent|receptionist|chat ?bot|automation|voice|employee|solution|system)s?|agentic|chat ?bots?|whats ?app (bot|chatbot|automation)|voice (agent|bot)|virtual receptionist|customer (support|service) automation|llm|gpt[- ]?(assistant|bot)|conversational ai)\b/i,
   automation:
-    /\b(crm|hubspot|salesforce|zoho|gohighlevel|go high level|ghl|pipedrive|workflow automation|business automation|process automation|automate|automating|automation|zapier|make\.com|n8n|power automate|api integrations?|integrations?|booking (system|software|tool)|appointment (system|software|booking|scheduling|reminders?)|scheduling (system|software)|lead management|follow-?up automation|erp)\b/i,
+    /\b(crm|hubspot|salesforce|zoho|gohighlevel|go high level|ghl|pipedrive|workflow automation|business automation|process automation|automate|automating|automation|zapier|make\.com|n8n|power automate|api integrations?|integrations?|booking (system|software|tool)|appointment (system|software|booking|scheduling|reminders?)|scheduling (system|software)|lead management|follow-?up automation|erp|practice management (software|system)|dental software|patient (communication|portal|recall)|recall system|jobber|housecall pro|servicetitan|field service (software|management)|dispatch software)\b/i,
   digital:
     /\b(websites?|web ?site|web developer|web designer|web design|website design(er)?|web development|e-?commerce|online (shop|store)|landing pages?|web app|customer portal|portal|wordpress|wix|shopify|webflow|drupal|mobile app|app developer|redesign|(software|platform|system|app|application|feature) development|(web |software |app )?developers?)\b/i,
 };
@@ -71,7 +72,7 @@ export function detectService(text: string): PalService | null {
 
 // ---- F: sellers, job seekers, courses ----
 const SELLER =
-  /\b(we (build|design|develop|create|offer|provide|specialise|specialize|help businesses)|i (build|design|develop|create|offer|help businesses|can build|will build)|our (services|agency|team can|team will|packages?)|(do|does) (you|anyone) need (a |an )?(website|app|chatbot|crm)|if (you|anyone) needs? (a |an )?(website|app)|need a website\?|looking for (clients|businesses|small businesses|companies) (that|who|to)|(dm|inbox|message|whatsapp) (me|us) (for|to get|today)|affordable (website|web design)|for only (r|\$|ksh|ugx|ngn|₦|£)?\s?\d|hire me|my services|i'?m an? (freelance |certified )?(web|software|ai|automation|full[- ]?stack|wordpress|shopify)\s*(developer|designer|expert|specialist|engineer|consultant)|link in (bio|comments)|book a (free )?(call|demo|consultation)|free (audit|consultation)|portfolio|we('| a)re (offering|taking on)|(design|websites?|solutions?|services?|apps?|systems?) for your (business|company|brand)|your business (needs|deserves)|we'?ve got you|meet [a-z]{2,}(?=\. )|if you('re| are) looking for|this video|watch (this|now)|are you an? (digital|agency|freelancer|developer|it service)|channel partners?|who want to build|we help|follow my page|anyone (need|needs|needing) an? |(anyone|anybody) looking for an? [a-z ]{0,30}(developer|designer|expert|specialist|website|crm|automation)|are you looking for|if (anyone|you) (is|are) looking for|\[for hire\]|for hire\b|i can help (you )?with|i speciali[sz]e|send me a message|i'?m an? [a-z ]{0,40}(specialist|expert|developer|designer|consultant|freelancer)|i am an? [a-z ]{0,40}(specialist|expert|developer|designer|consultant|freelancer)|i (built|automated|set up) (an?|my|the)|we'?ve built|my clients|client (websites|projects|work))\b/i;
+  /\b(we (build|design|develop|create|offer|provide|specialise|specialize|help businesses)|i (build|design|develop|create|offer|help businesses|can build|will build)|our (services|agency|team can|team will|packages?)|(do|does) (you|anyone) need (a |an )?(website|app|chatbot|crm)|if (you|anyone) needs? (a |an )?(website|app)|need a website\?|looking for (clients|businesses|small businesses|companies) (that|who|to)|(dm|inbox|message|whatsapp) (me|us) (for|to get|today)|affordable (website|web design)|for only (r|\$|ksh|ugx|ngn|₦|£)?\s?\d|hire me|my services|i'?m an? (freelance |certified )?(web|software|ai|automation|full[- ]?stack|wordpress|shopify)\s*(developer|designer|expert|specialist|engineer|consultant)|link in (bio|comments)|book a (free )?(call|demo|consultation)|free (audit|consultation)|portfolio|we('| a)re (offering|taking on)|(design|websites?|solutions?|services?|apps?|systems?) for your (business|company|brand)|your business (needs|deserves)|we'?ve got you|meet [a-z]{2,}(?=\. )|if you('re| are) looking for|this video|watch (this|now)|are you an? (digital|agency|freelancer|developer|it service)|channel partners?|who want to build|we help|follow my page|anyone (need|needs|needing) an? |(anyone|anybody) looking for an? [a-z ]{0,30}(developer|designer|expert|specialist|website|crm|automation)|are you looking for|if (anyone|you) (is|are) looking for|\[for hire\]|for hire\b|i can help (you )?with|i speciali[sz]e|send me a message|i'?m an? [a-z ]{0,40}(specialist|expert|developer|designer|consultant|freelancer)|i am an? [a-z ]{0,40}(specialist|expert|developer|designer|consultant|freelancer)|i (built|automated|set up) (an?|my|the)|we'?ve built|my clients|client (websites|projects|work)|(has|have|got) you covered|we('ve| have) been working with|case study|are you (starting|opening)|never been a better time|(at|for|in|of) your (dental |medical )?(practice|clinic))\b/i;
 const PARTNER = /\b(co-?founder|business partner|partnership opportunit|equity (partner|only)|revenue share|for (our )?client projects|white[- ]label|subcontract\w*|non-?paid|unpaid|pro bono|to collaborate|collaborat(ion|ions|ive projects)|solution partners)\b/i;
 /** Questions about what is out there, not a request to hire anyone. */
 const ARTICLE =
@@ -88,7 +89,7 @@ const EDUCATION =
 // ---- E: ordinary hiring (supporting evidence only) ----
 const JOB_POST =
   /\b(we('| a)re hiring|we are hiring|now hiring|vacanc(y|ies)|job (opening|opportunit(y|ies)|alert|advert)|position available|join our team|apply (now|here|via)|send (your )?cv|full[- ]time|part[- ]time|remote job|job title|reports to|#hiring|join (an?|our|the|my) [a-z0-9 ,-]{0,30}team|(mid|senior|junior)[- ](level|to)|\d+\s?(\+|[–-]\s?\d+)?\s?years|creating a role|what we'?re looking for|specialist at|days per week|passionate about|proactive|practical experience|\bva\b|virtual assistant|running an? [a-z ]{0,30}agency)\b/i;
-const DIY = /\b(how (do|can|would) i (build|make|create|set up|code|learn)|is it (possible|hard) to build|best (tutorial|course)|planning to build|i'?m (fully )?capable of (making|building)|built (with|using|in) (claude|chatgpt|lovable|replit|cursor)|with an? (claude|chatgpt) session|personal (ai )?assistant)\b/i;
+const DIY = /\b(how (do|can|would) i (build|make|create|set up|code|learn)|is it (possible|hard) to build|best (tutorial|course)|planning to build|i'?m (fully )?capable of (making|building)|built (with|using|in) (claude|chatgpt|lovable|replit|cursor)|with an? (claude|chatgpt) session|personal (ai )?assistant|building an? (demo|prototype|mvp))\b/i;
 
 // ---- A: procurement and explicit requests ----
 const PROCUREMENT =
@@ -103,6 +104,9 @@ const EVALUATION =
 // ---- C: problems PAL solves ----
 const PROBLEM =
   /\b(missed (calls|enquir(y|ies)|inquir(y|ies)|leads)|losing (leads|customers|clients|enquir|inquir|business)|lost (leads|enquir|inquir)|can'?t keep up with (enquir|inquir|messages|calls|leads|bookings)|manual(ly)? (follow[- ]?ups?|data entry|booking|invoic)|follow[- ]?ups? (fall|slip|take)|double[- ]bookings?|no[- ]shows|overwhelmed (with|by) (messages|calls|enquir|inquir|dms)|too many (messages|dms|calls|enquir)|repetitive (admin|tasks|work)|disconnected (systems|tools)|systems? (don'?t|do not) talk|after[- ]hours (calls|enquir|inquir)|slow (to )?(respond|response|reply))\b/i;
+/** The business says it wants to improve how it works (motivation, blueprint §4 D). */
+const MOTIVATION =
+  /\b(we(?:'re| are)?|our (team|clinic|practice|company|business)|i(?:'m| am)?) [a-z' ]{0,40}(improv(e|ing)|streamlin(e|ing)|upgrad(e|ing)|moderni[sz](e|ing)|digiti[sz](e|ing)|automat(e|ing)|overhaul(ing)?|fix(ing)?) [a-z' ]{0,30}(booking|appointments?|enquir(y|ies)|inquir(y|ies)|follow[- ]?ups?|front desk|reception|patient experience|customer experience|admin|scheduling|dispatch|quotes?|invoic(es|ing)|systems?|processes|workflows?)\b/i;
 const OWNER_VOICE = /\b(my (business|company|shop|clinic|practice|salon|agency|firm|team|store)|our (business|company|shop|clinic|practice|salon|team|store|firm)|i run|i own|we run|i manage)\b/i;
 
 // ---- D: business triggers ----
@@ -184,6 +188,16 @@ export function classifyIntent(raw: string, opts: { url?: string } = {}): Intent
     ...extra,
   });
 
+  // Business-first signals (Audit & Plan v5.0 §5) say where they came from in their first words.
+  if (/^Google review\b/i.test(text)) {
+    const p = reviewProblem(text);
+    return p ? out('C', p.matched, p.reason, { service: service ?? 'automation' }) : out('F', '', 'A customer review that describes no problem PAL solves.');
+  }
+  if (/^Website of\b/i.test(text)) {
+    const w = websiteSignal(text);
+    return w ? out('D', w.matched, w.reason) : out('F', '', 'Website text with no growth, change or system news.');
+  }
+
   if (opts.url && isListingPage(opts.url)) return out('F', '', 'A group or community page, not one person\'s post.');
 
   // Guides, templates, tool reviews and opinion pieces talk about buying; nobody is buying.
@@ -221,6 +235,9 @@ export function classifyIntent(raw: string, opts: { url?: string } = {}): Intent
 
   if (job) return out('E', job, 'An ordinary job vacancy. Supporting evidence only, never enough on its own.');
 
+  const motive = firstMatch(MOTIVATION, text);
+  if (motive) return out('C', motive, 'The business says it wants to improve how it works, in an area PAL serves.', { service: service ?? 'automation' });
+
   const problem = firstMatch(PROBLEM, text);
   if (problem && OWNER_VOICE.test(text)) return out('C', problem, 'A business describing a problem PAL solves, without asking to buy anything.');
   if (problem) return out('E', problem, 'Mentions a problem PAL solves, but not as the business itself.');
@@ -228,7 +245,7 @@ export function classifyIntent(raw: string, opts: { url?: string } = {}): Intent
   const diy = firstMatch(DIY, text);
   if (diy) return out('E', diy, 'A do-it-yourself or educational question, not a purchase.');
 
-  const trigger = firstMatch(TRIGGER, text);
+  const trigger = firstMatch(TRIGGER, text) || firstMatch(GROWTH, text);
   if (trigger) return out('D', trigger, 'A business trigger (funding, growth, new branch). Supporting evidence only.');
 
   if (proc) return out('E', proc, 'A procurement notice, but not for a service PAL sells.');

@@ -83,3 +83,19 @@ test('Reddit snippets are read only up to the list of other posts', () => {
   );
   assert.notEqual(r.cls, 'A');
 });
+
+test('opportunity wording: motivation to improve, growth news, industry software', () => {
+  assert.equal(cls("We're working to streamline our appointment booking so patients wait less."), 'C');
+  assert.equal(cls('Bright Smile Dental opens its second clinic in Kira, now open from Monday.'), 'D');
+  assert.equal(classifyIntent('Has anyone switched from Jobber to Housecall Pro for a 6-person plumbing company?').service, 'automation');
+});
+
+test('vendor adverts phrased as questions are sellers (live false positives, opportunity search)', () => {
+  assert.equal(cls('Missed calls = missed patients. Looking for an AI receptionist for your dental practice? Orbit Online has you covered.'), 'F');
+  assert.equal(cls('Are you starting a NEW dental practice? Looking for a Practice Management Software? We have you covered.'), 'F');
+  assert.equal(cls('Looking for a simpler way to manage patient communication at your dental clinic?'), 'F');
+  assert.equal(cls("Boosts Dental Clinic with Automation. For one dental clinic we've been working with, the next step is a new clinic."), 'F');
+  assert.notEqual(cls('Building a demo AI receptionist for Dental clinic. Looking for the best LLM to use.'), 'A');
+  // A real ask stays a buyer.
+  assert.equal(cls('Can anyone recommend a reliable AI receptionist for a dental clinic in Canada? Looking for something affordable.'), 'A');
+});

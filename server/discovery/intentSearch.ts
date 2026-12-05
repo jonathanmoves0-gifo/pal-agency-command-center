@@ -52,7 +52,7 @@ export function placeGroup(market: Region): string {
 }
 
 export interface IntentQuery {
-  campaign: 'buyer' | 'procurement' | 'evaluation' | 'problem';
+  campaign: 'buyer' | 'procurement' | 'evaluation' | 'problem' | 'growth' | 'operations' | 'technology';
   platform: string;
   term: string;
 }
@@ -73,6 +73,41 @@ export function intentQueries(service: PalService, market: Region, now = new Dat
     q.push({ campaign: 'problem', platform: 'any', term: join('(site:reddit.com OR site:facebook.com)', PROBLEM, '("my business" OR "our clinic" OR "our team" OR "my clients")', place, after) });
   }
   return q;
+}
+
+/**
+ * Opportunity hunters (Audit & Plan v5.0 §5): businesses in the target
+ * industries that are growing, improving how they work, or changing their
+ * systems, even if they have not asked anyone for help.
+ */
+const INDUSTRY_WORDS: Record<string, string> = {
+  dental: '("dental clinic" OR "dental practice" OR dentist OR "dental centre" OR "dental center")',
+  home_services: '(plumbing OR plumber OR electrician OR HVAC OR roofing OR "cleaning company" OR "pest control")',
+};
+const INDUSTRY_TOOLS: Record<string, string> = {
+  dental: '("practice management software" OR "dental software" OR "patient communication" OR "online booking" OR "recall system" OR "patient portal")',
+  home_services: '("Jobber" OR "Housecall Pro" OR "ServiceTitan" OR "field service software" OR "dispatch software" OR "CRM")',
+};
+const GROWTH_WORDS = '("new branch" OR "second branch" OR "new clinic" OR "new location" OR "now open" OR "grand opening" OR "expands" OR "expanding")';
+const IMPROVE_WORDS = '("streamline" OR "improve" OR "upgrade" OR "modernise" OR "modernize" OR "digitise" OR "digitize")';
+const OPERATIONS_WORDS = '("booking" OR "appointments" OR "enquiries" OR "inquiries" OR "follow-up" OR "front desk" OR "patient experience" OR "customer experience")';
+const CHANGE_WORDS = '("recommend" OR "switching from" OR "switching to" OR "looking for" OR "implementing" OR "moving to" OR "alternative to")';
+const NO_JOBS = '-jobs -vacancy -vacancies -hiring -salary';
+
+export function opportunityQueries(niche: string, market: Region, now = new Date()): IntentQuery[] {
+  const ind = INDUSTRY_WORDS[niche];
+  if (!ind) throw new Error('Opportunity hunting covers dental clinics and home services.');
+  const after = `after:${new Date(now.getTime() - LOOKBACK_DAYS * 86_400_000).toISOString().slice(0, 10)}`;
+  const place = placeGroup(market);
+  const join = (...parts: string[]) => parts.filter(Boolean).join(' ');
+  const social = '(site:linkedin.com/posts OR site:facebook.com)';
+  return [
+    { campaign: 'growth', platform: 'website', term: join(ind, GROWTH_WORDS, place, NO_JOBS, after) },
+    { campaign: 'growth', platform: 'linkedin', term: join('site:linkedin.com/posts', ind, GROWTH_WORDS, place, NO_JOBS, after) },
+    { campaign: 'operations', platform: 'any', term: join(social, ind, IMPROVE_WORDS, OPERATIONS_WORDS, '("our patients" OR "our customers" OR "our clients" OR "our team")', place, NO_JOBS, after) },
+    { campaign: 'technology', platform: 'any', term: join('(site:reddit.com OR site:facebook.com OR site:linkedin.com/posts)', ind, INDUSTRY_TOOLS[niche], CHANGE_WORDS, place, after) },
+    { campaign: 'buyer', platform: 'any', term: join(social, ind, ASK, '("booking system" OR "CRM" OR "automation" OR "AI receptionist" OR "chatbot" OR "website")', place, NOT_SELLERS, after) },
+  ];
 }
 
 const PLATFORM_HOSTS: Array<[RegExp, string]> = [
@@ -125,7 +160,8 @@ export class IntentSearchConnector implements DiscoveryConnector {
   async discover(query: DiscoveryQuery, signal?: AbortSignal): Promise<DiscoveredItem[]> {
     const service = (query.service ?? 'automation') as PalService;
     const market = (query.market ?? 'africa') as Region;
-    const queries = intentQueries(service, market);
+    const opportunities = query.hunt === 'opportunities';
+    const queries = opportunities ? opportunityQueries(query.niche, market) : intentQueries(service, market);
     const pages = await runApifyActor<SearchPage>({
       token: this.token,
       actor: APPROVED_ACTORS.googleSearch,
@@ -138,7 +174,7 @@ export class IntentSearchConnector implements DiscoveryConnector {
         mobileResults: false,
       },
       estimatedCostUsd: COST_PER_RUN_USD + COST_PER_QUERY_USD * queries.length,
-      purpose: `intent search ${service} ${market}`,
+      purpose: opportunities ? `opportunity search ${query.niche} ${market}` : `intent search ${service} ${market}`,
       fetchImpl: this.fetchImpl,
       guard: this.guard,
       signal,
@@ -162,7 +198,7 @@ export class IntentSearchConnector implements DiscoveryConnector {
           published_date: published,
           platform: platformOf(r.url),
           query: term.slice(0, 300),
-          service,
+          ...(opportunities ? {} : { service }),
           campaign: q?.campaign ?? 'buyer',
         });
       }

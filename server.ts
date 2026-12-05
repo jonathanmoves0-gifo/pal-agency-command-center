@@ -31,6 +31,7 @@ import { IntentSearchConnector } from './server/discovery/intentSearch';
 import { GoogleMapsConnector } from './server/discovery/googleMaps';
 import { confirmCandidate, dashboardCounts, pendingCandidates, recheckCandidate, recordCheck, refreshDates, rejectCandidate, rejectClasses, rejectExpired, saveCandidates, searchQuality, type PageFetcher } from './server/discovery/candidates';
 import { fetchTextBounded } from './server/webCrawler';
+import { buildUniverse, listProspects, scanProspect, scanUnscanned } from './server/discovery/universe';
 import { SchemaError } from './server/firestore/db';
 import { ApolloClient, lookupBusinessOnApollo } from './server/enrichment/apollo';
 import { decideLead, latestScore, leadDetail, verifyBusiness } from './server/verification/verify';
@@ -265,7 +266,8 @@ async function startServer() {
     try {
       const service = ['automation', 'intelligence', 'digital'].includes(String(b.service)) ? (String(b.service) as 'automation' | 'intelligence' | 'digital') : undefined;
       const market = ['africa', 'international'].includes(String(b.market)) ? (String(b.market) as 'africa' | 'international') : undefined;
-      const query = { niche: String(b.niche ?? '') || 'general', country: String(b.country ?? ''), city: b.city ? String(b.city) : undefined, service, market };
+      const hunt = b.hunt === 'opportunities' ? ('opportunities' as const) : ('buyers' as const);
+      const query = { niche: String(b.niche ?? '') || 'general', country: String(b.country ?? ''), city: b.city ? String(b.city) : undefined, service, market, hunt };
       const items = await connector.discover(query);
       if (connector.reviewFirst) {
         // v4.4: found posts wait for Jonathan to confirm them.
@@ -467,6 +469,55 @@ async function startServer() {
           req.palUser?.email ?? 'unknown'
         )
       );
+    } catch (err) {
+      sendDiscoveryError(res, err);
+    }
+  });
+
+  // Business list (Audit & Plan v5.0 §5): real dental clinics and home-services
+  // businesses from Google Maps, with their newest reviews. Paid (Apify), so
+  // it runs only when Jonathan presses it, and counts against the $30 cap.
+  app.get('/api/universe', async (_req, res) => {
+    try {
+      res.json(await listProspects());
+    } catch (err) {
+      sendDiscoveryError(res, err);
+    }
+  });
+
+  app.post('/api/universe/build', async (req, res) => {
+    const b = req.body ?? {};
+    if (!process.env.APIFY_TOKEN?.trim()) {
+      res.status(400).json({ error: 'Add APIFY_TOKEN on the server to build the business list.' });
+      return;
+    }
+    try {
+      res.json(
+        await buildUniverse({
+          country: String(b.country ?? ''),
+          city: String(b.city ?? ''),
+          niche: String(b.niche ?? ''),
+          max: Number(b.max ?? 30),
+          reviews: Number(b.reviews ?? 10),
+        })
+      );
+    } catch (err) {
+      sendDiscoveryError(res, err);
+    }
+  });
+
+  // Website scans are free (PAL's own polite crawler) and run a few at a time.
+  app.post('/api/universe/scan', async (req, res) => {
+    try {
+      res.json(await scanUnscanned(fetchPage, req.palUser?.email ?? 'unknown', { limit: 25 }));
+    } catch (err) {
+      sendDiscoveryError(res, err);
+    }
+  });
+
+  app.post('/api/universe/:id/scan', async (req, res) => {
+    try {
+      res.json(await scanProspect(String(req.params.id), fetchPage, req.palUser?.email ?? 'unknown'));
     } catch (err) {
       sendDiscoveryError(res, err);
     }

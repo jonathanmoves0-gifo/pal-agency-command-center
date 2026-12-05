@@ -132,3 +132,14 @@ test('freshness gate: a buyer post with no known date fails the evidence gate', 
   assert.equal(r.band, 'Rejected');
   assert.equal(scoreLead(base({ signals: [sig(BUYER, 2, true)] })).gates.evidence.pass, true);
 });
+
+test('a customer complaint alone is not enough; with growth news it is', () => {
+  const review = { ...sig('Google review of Smile Dental (1 stars, 2026-12-01): "I called five times and nobody answered the phone"', 4), platform: 'maps' };
+  assert.equal(review.cls, 'C');
+  const alone = scoreLead(base({ signals: [review] }));
+  assert.equal(alone.gates.evidence.pass, false);
+  assert.match(alone.gates.evidence.reason, /complaint alone is not enough/);
+  const growth = { ...sig('Website of Smile Dental: "Our new branch in Ntinda is now open"', 10), platform: 'website' };
+  assert.equal(growth.cls, 'D');
+  assert.equal(scoreLead(base({ signals: [review, growth] })).gates.evidence.pass, true);
+});

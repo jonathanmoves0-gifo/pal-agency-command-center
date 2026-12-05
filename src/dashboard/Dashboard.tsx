@@ -4,7 +4,7 @@
  */
 import { useCallback, useEffect, useState } from 'react';
 import type { User } from 'firebase/auth';
-import { CheckSquare, LayoutDashboard, LogOut, Plug, Search, Trophy, Users } from 'lucide-react';
+import { Building2, CheckSquare, LayoutDashboard, LogOut, Plug, Search, Trophy, Users } from 'lucide-react';
 import { signOut, watchUser } from '../auth/firebaseClient';
 import { api, type Candidate, type Connector, type Lead, type LeadBatch, type Summary } from './api';
 import { NoticeBar, type Notice } from './ui';
@@ -14,8 +14,9 @@ import { ReviewPage } from './ReviewPage';
 import { LeadsPage } from './LeadsPage';
 import { ConnectionsPage } from './ConnectionsPage';
 import { BatchPage } from './BatchPage';
+import { BusinessesPage } from './BusinessesPage';
 
-export type Page = 'overview' | 'batch' | 'find' | 'review' | 'leads' | 'connections';
+export type Page = 'overview' | 'batch' | 'find' | 'businesses' | 'review' | 'leads' | 'connections';
 
 export interface DashboardData {
   summary: Summary | null;
@@ -38,6 +39,7 @@ const NAV: Array<{ id: Page; label: string; icon: typeof LayoutDashboard }> = [
   { id: 'batch', label: 'Best 50', icon: Trophy },
   { id: 'review', label: 'Review posts', icon: CheckSquare },
   { id: 'find', label: 'Find leads', icon: Search },
+  { id: 'businesses', label: 'Businesses', icon: Building2 },
   { id: 'leads', label: 'All leads', icon: Users },
   { id: 'connections', label: 'Connections', icon: Plug },
 ];
@@ -46,6 +48,7 @@ const TITLES: Record<Page, { title: string; subtitle: string }> = {
   overview: { title: 'Today', subtitle: 'Where your best 50 leads stand, and what to do next.' },
   batch: { title: 'Best 50 leads', subtitle: 'The top 20 from Africa and the top 30 international, ranked by score. Only leads that passed every check.' },
   find: { title: 'Find leads', subtitle: 'Search for businesses asking to buy what PAL sells, or add one you saw yourself.' },
+  businesses: { title: 'Businesses', subtitle: 'Real dental clinics and home-services businesses from Google Maps. Not leads: a business becomes a lead only when a dated signal is confirmed.' },
   review: { title: 'Review posts', subtitle: 'Posts found by search, strongest buyers first. Nothing becomes a lead until you confirm it.' },
   leads: { title: 'All leads', subtitle: 'Every business saved in PAL, with the proof of where it was found.' },
   connections: { title: 'Connections', subtitle: 'Which sources are switched on, and this month\'s spending.' },
@@ -149,6 +152,7 @@ export function Dashboard() {
           {page === 'overview' && <OverviewPage {...props} />}
           {page === 'batch' && <BatchPage {...props} />}
           {page === 'find' && <FindLeadsPage {...props} />}
+          {page === 'businesses' && <BusinessesPage {...props} />}
           {page === 'review' && <ReviewPage {...props} />}
           {page === 'leads' && <LeadsPage {...props} />}
           {page === 'connections' && <ConnectionsPage {...props} />}

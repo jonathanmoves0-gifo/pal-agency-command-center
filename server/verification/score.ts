@@ -110,8 +110,17 @@ export function scoreLead(input: ScoreInput): ScoreResult {
       ? { pass: true, reason: input.identity.reason }
       : { pass: false, reason: input.identity.reason };
 
+  // A customer complaint alone is not a qualified lead (blueprint §3): it needs a second, different signal.
+  const isReview = (s: ScoreSignal) => s.cls === 'C' && s.platform === 'maps';
+  const reviewsOnly = qualifying.length > 0 && qualifying.every(isReview) && !active.some((s) => !isReview(s));
+
   let evidence: GateResult;
-  if (qualifying.length) {
+  if (reviewsOnly) {
+    evidence = {
+      pass: false,
+      reason: `Only customer reviews describe the problem (${qualifying.length}). A complaint alone is not enough: PAL needs a second signal, such as growth news, the business's own words, or a request.`,
+    };
+  } else if (qualifying.length) {
     evidence = { pass: true, reason: `${qualifying.length} current buying signal${qualifying.length === 1 ? '' : 's'} (${[...new Set(qualifying.map((s) => INTENT_LABEL[s.cls].toLowerCase()))].join(', ')}) with a source link.` };
   } else if (undated.length) {
     evidence = { pass: false, reason: 'The buying signal has no known post date, so PAL cannot tell if it is still current. Record the date it was posted.' };

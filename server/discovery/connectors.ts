@@ -19,6 +19,8 @@ export interface DiscoveryQuery {
   /** Buying-intent search: which PAL service line, and which market. */
   service?: 'automation' | 'intelligence' | 'digital';
   market?: 'africa' | 'international';
+  /** Buyers (people asking for a provider) or opportunities (growth, improvement, system change in dental and home services). */
+  hunt?: 'buyers' | 'opportunities';
 }
 
 /** One business found by a connector, before it is stored. */
@@ -39,6 +41,11 @@ export interface DiscoveredItem {
   /** Buying-intent search: the PAL service line and the kind of search. */
   service?: string;
   campaign?: string;
+  /** Where published_date came from, when the connector read it from the source itself. */
+  date_source?: 'page' | 'url_id';
+  /** Business-first signals: the business in PAL's list, and a link that identifies it. */
+  prospect_id?: string;
+  identity_link?: string;
 }
 
 export interface ConnectorStatus {

@@ -138,6 +138,32 @@ export interface RunResult {
 
 export type Region = 'africa' | 'international';
 
+export interface Prospect {
+  id: string;
+  name: string;
+  country: string;
+  city: string;
+  niche: string;
+  maps_url: string;
+  website: string | null;
+  phone: string;
+  rating: number | null;
+  reviews_count: number | null;
+  branches: number;
+  website_status: string;
+  online_booking: boolean | null;
+  live_chat: boolean | null;
+  whatsapp_link: boolean | null;
+  enquiry_form: boolean | null;
+  booking_tools: string[];
+  signal_count: number;
+  last_scanned_at: string | null;
+  created: string;
+}
+export interface ProspectList { prospects: Prospect[]; total: number; scanned: number; with_signals: number }
+export interface UniverseResult { places: number; added: number; already_listed: number; reviews_read: number; review_signals: number; estimated_cost_usd: number }
+export interface ScanSummary { scanned: number; with_signals: number; signals: number; unreachable: number }
+
 export interface BatchLead {
   id: string;
   name: string;
@@ -191,7 +217,7 @@ export const api = {
     niche: string;
     what_you_saw: string;
   }) => readJson<CaptureResult>(await post('/api/discovery/capture', input)),
-  run: async (connector: string, opts: { country?: string; niche?: string; city?: string; service?: PalService; market?: Region }) =>
+  run: async (connector: string, opts: { country?: string; niche?: string; city?: string; service?: PalService; market?: Region; hunt?: 'buyers' | 'opportunities' }) =>
     readJson<RunResult>(await post('/api/discovery/run', { connector, ...opts })),
   confirm: async (id: string, business_name: string, extra_link: string, country: string, post_date: string) =>
     readJson<CaptureResult>(await post(`/api/discovery/candidates/${id}/confirm`, { business_name, extra_link, country, post_date })),
@@ -202,6 +228,10 @@ export const api = {
     readJson<{ checked: number; dated: number; closed: number; opened: number }>(await post('/api/discovery/candidates/refresh-dates')),
   rejectExpired: async () => readJson<{ rejected: number }>(await post('/api/discovery/candidates/reject-expired')),
   rejectClasses: async (classes: IntentClass[]) => readJson<{ rejected: number }>(await post('/api/discovery/candidates/reject-classes', { classes })),
+  universe: async () => readJson<ProspectList>(await authFetch('/api/universe')),
+  buildUniverse: async (input: { country: string; city: string; niche: string; max: number; reviews: number }) =>
+    readJson<UniverseResult>(await post('/api/universe/build', input)),
+  scanUniverse: async () => readJson<ScanSummary>(await post('/api/universe/scan')),
   quality: async () => readJson<SearchQuality>(await authFetch('/api/discovery/quality')),
   reject: async (id: string) => readJson<{ ok: boolean }>(await post(`/api/discovery/candidates/${id}/reject`)),
   verify: async (id: string) => readJson<{ identity_status: string; website_checked: boolean; score: { total: number; band: string; gates_passed: boolean } }>(await post(`/api/leads/${id}/verify`)),
