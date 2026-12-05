@@ -51,12 +51,9 @@ export interface LeadScore {
   id: string;
   total: number;
   band: string;
-  pain: number;
-  freshness: number;
-  solution_fit: number;
-  decision_maker: number;
-  contact: number;
-  commercial: number;
+  /** Points per category; the categories depend on model_version. */
+  points: Record<string, number>;
+  evidence_confidence: number | null;
   gate_results: Record<string, string>;
   explanations: Record<string, string>;
   created: string;
@@ -80,8 +77,26 @@ export interface Candidate {
   snippet: string;
   country: string;
   niche: string;
+  service: string;
+  campaign: string;
+  published_date: string | null;
   created: string;
-  signal: { category: string; matched: string } | null;
+  intent: { cls: IntentClass; label: string; matched: string; reason: string; service: string | null; deadline: string | null; urgent: boolean };
+}
+
+export type IntentClass = 'A' | 'B' | 'C' | 'D' | 'E' | 'F';
+export type PalService = 'automation' | 'intelligence' | 'digital';
+
+export interface SearchQuality {
+  posts: number;
+  by_class: Record<IntentClass, number>;
+  buyer_rate: number;
+  problem_aware_rate: number;
+  false_positive_rate: number | null;
+  reviewed_buyers: number;
+  business_verification_rate: number | null;
+  contact_verification_rate: number | null;
+  checked_leads: number;
 }
 
 export interface CaptureResult {
@@ -97,6 +112,7 @@ export interface RunResult {
   duplicates?: number;
   to_review?: number;
   already_seen?: number;
+  by_class?: Record<IntentClass, number>;
 }
 
 export type Region = 'africa' | 'international';
@@ -154,10 +170,12 @@ export const api = {
     niche: string;
     what_you_saw: string;
   }) => readJson<CaptureResult>(await post('/api/discovery/capture', input)),
-  run: async (connector: string, country: string, niche: string, city: string) =>
-    readJson<RunResult>(await post('/api/discovery/run', { connector, country, niche, city })),
-  confirm: async (id: string, business_name: string, extra_link: string) =>
-    readJson<CaptureResult>(await post(`/api/discovery/candidates/${id}/confirm`, { business_name, extra_link })),
+  run: async (connector: string, opts: { country?: string; niche?: string; city?: string; service?: PalService; market?: Region }) =>
+    readJson<RunResult>(await post('/api/discovery/run', { connector, ...opts })),
+  confirm: async (id: string, business_name: string, extra_link: string, country: string) =>
+    readJson<CaptureResult>(await post(`/api/discovery/candidates/${id}/confirm`, { business_name, extra_link, country })),
+  rejectClasses: async (classes: IntentClass[]) => readJson<{ rejected: number }>(await post('/api/discovery/candidates/reject-classes', { classes })),
+  quality: async () => readJson<SearchQuality>(await authFetch('/api/discovery/quality')),
   reject: async (id: string) => readJson<{ ok: boolean }>(await post(`/api/discovery/candidates/${id}/reject`)),
   verify: async (id: string) => readJson<{ identity_status: string; website_checked: boolean; score: { total: number; band: string; gates_passed: boolean } }>(await post(`/api/leads/${id}/verify`)),
   detail: async (id: string) => readJson<LeadDetail>(await authFetch(`/api/leads/${id}`)),

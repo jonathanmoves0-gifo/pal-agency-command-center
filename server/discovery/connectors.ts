@@ -16,6 +16,9 @@ export interface DiscoveryQuery {
   /** Optional city to narrow the search. */
   city?: string;
   maxResults?: number;
+  /** Buying-intent search: which PAL service line, and which market. */
+  service?: 'automation' | 'intelligence' | 'digital';
+  market?: 'africa' | 'international';
 }
 
 /** One business found by a connector, before it is stored. */
@@ -31,6 +34,11 @@ export interface DiscoveredItem {
   platform?: string;
   /** The search that found it, for the review list. */
   query?: string;
+  /** Country the post is about, when its text names a place; otherwise unknown. */
+  country?: string | null;
+  /** Buying-intent search: the PAL service line and the kind of search. */
+  service?: string;
+  campaign?: string;
 }
 
 export interface ConnectorStatus {

@@ -123,6 +123,11 @@ const PLATFORM_LABELS: Record<string, string> = {
 export const platformName = (p: string) => PLATFORM_LABELS[p] ?? p;
 
 export const SIGNAL_NAMES: Record<string, string> = {
+  active_buyer: 'Asking to buy',
+  vendor_evaluation: 'Replacing or comparing providers',
+  problem_aware: 'Describes a problem PAL solves',
+  business_trigger: 'Business news (supporting only)',
+  weak: 'Weak signal',
   complaint: 'Customers complain they get no answer',
   hiring: 'Hiring a receptionist / front desk',
   social_question: 'Customers asking how to book',

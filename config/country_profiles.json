@@ -6,6 +6,16 @@
       "code": "UG",
       "name": "Uganda",
       "region": "africa",
+      "places": [
+        "Uganda",
+        "Kampala",
+        "Entebbe",
+        "Jinja",
+        "Mbarara",
+        "Gulu",
+        "Wakiso",
+        "Mukono"
+      ],
       "active": true,
       "currency": "UGX",
       "time_zone": "Africa/Kampala",
@@ -35,6 +45,21 @@
       "code": "ZA",
       "name": "South Africa",
       "region": "africa",
+      "places": [
+        "South Africa",
+        "Johannesburg",
+        "Cape Town",
+        "Durban",
+        "Pretoria",
+        "Gqeberha",
+        "Port Elizabeth",
+        "Sandton",
+        "Bloemfontein",
+        "Gauteng",
+        "Western Cape",
+        "KwaZulu-Natal",
+        "Midrand"
+      ],
       "active": true,
       "currency": "ZAR",
       "time_zone": "Africa/Johannesburg",
@@ -64,6 +89,24 @@
       "code": "US",
       "name": "United States",
       "region": "international",
+      "places": [
+        "United States",
+        "USA",
+        "New York",
+        "Los Angeles",
+        "Chicago",
+        "Houston",
+        "Texas",
+        "California",
+        "Florida",
+        "Atlanta",
+        "Phoenix",
+        "Dallas",
+        "Miami",
+        "Seattle",
+        "Boston",
+        "Denver"
+      ],
       "active": true,
       "currency": "USD",
       "time_zone": "America/New_York",
@@ -90,6 +133,20 @@
       "code": "GB",
       "name": "United Kingdom",
       "region": "international",
+      "places": [
+        "United Kingdom",
+        "England",
+        "Scotland",
+        "Wales",
+        "London",
+        "Manchester",
+        "Birmingham",
+        "Leeds",
+        "Glasgow",
+        "Bristol",
+        "Liverpool",
+        "Edinburgh"
+      ],
       "active": true,
       "currency": "GBP",
       "time_zone": "Europe/London",
@@ -110,6 +167,192 @@
           "Email to limited companies is allowed with an opt-out; sole traders and partnerships need prior consent under PECR.",
           "Record the legitimate-interest reason for each contact.",
           "Stop on the first opt-out and add the contact to the suppression list."
+        ]
+      }
+    },
+    {
+      "code": "KE",
+      "name": "Kenya",
+      "region": "africa",
+      "places": [
+        "Kenya",
+        "Nairobi",
+        "Mombasa",
+        "Kisumu",
+        "Nakuru",
+        "Eldoret",
+        "Kakamega"
+      ],
+      "active": true,
+      "currency": "KES",
+      "time_zone": "Africa/Nairobi",
+      "phone_country_code": "+254",
+      "languages": [
+        "English",
+        "Swahili"
+      ],
+      "permitted_channels": [
+        "instagram",
+        "facebook",
+        "whatsapp_business",
+        "linkedin",
+        "email"
+      ],
+      "privacy": {
+        "law": "Data Protection Act, 2019",
+        "outreach_rules": [
+          "Use only business contact details the business published itself.",
+          "Say who PAL is and how the contact was found in the first message.",
+          "Stop on the first opt-out and add the contact to the suppression list."
+        ]
+      }
+    },
+    {
+      "code": "NG",
+      "name": "Nigeria",
+      "region": "africa",
+      "places": [
+        "Nigeria",
+        "Lagos",
+        "Abuja",
+        "Port Harcourt",
+        "Ibadan",
+        "Kano",
+        "Maiduguri",
+        "Enugu",
+        "Benin City"
+      ],
+      "active": true,
+      "currency": "NGN",
+      "time_zone": "Africa/Lagos",
+      "phone_country_code": "+234",
+      "languages": [
+        "English"
+      ],
+      "permitted_channels": [
+        "instagram",
+        "facebook",
+        "whatsapp_business",
+        "linkedin",
+        "email"
+      ],
+      "privacy": {
+        "law": "Nigeria Data Protection Act, 2023",
+        "outreach_rules": [
+          "Use only business contact details the business published itself.",
+          "Say who PAL is and how the contact was found in the first message.",
+          "Stop on the first opt-out and add the contact to the suppression list."
+        ]
+      }
+    },
+    {
+      "code": "GH",
+      "name": "Ghana",
+      "region": "africa",
+      "places": [
+        "Ghana",
+        "Accra",
+        "Kumasi",
+        "Tamale",
+        "Takoradi",
+        "Tema"
+      ],
+      "active": true,
+      "currency": "GHS",
+      "time_zone": "Africa/Accra",
+      "phone_country_code": "+233",
+      "languages": [
+        "English"
+      ],
+      "permitted_channels": [
+        "instagram",
+        "facebook",
+        "whatsapp_business",
+        "linkedin",
+        "email"
+      ],
+      "privacy": {
+        "law": "Data Protection Act, 2012 (Act 843)",
+        "outreach_rules": [
+          "Use only business contact details the business published itself.",
+          "Say who PAL is and how the contact was found in the first message.",
+          "Stop on the first opt-out and add the contact to the suppression list."
+        ]
+      }
+    },
+    {
+      "code": "CA",
+      "name": "Canada",
+      "region": "international",
+      "places": [
+        "Canada",
+        "Toronto",
+        "Vancouver",
+        "Montreal",
+        "Calgary",
+        "Ottawa",
+        "Edmonton",
+        "Ontario",
+        "Alberta",
+        "British Columbia"
+      ],
+      "active": true,
+      "currency": "CAD",
+      "time_zone": "America/Toronto",
+      "phone_country_code": "+1",
+      "languages": [
+        "English",
+        "French"
+      ],
+      "permitted_channels": [
+        "instagram",
+        "facebook",
+        "linkedin",
+        "email"
+      ],
+      "privacy": {
+        "law": "PIPEDA; Canada's Anti-Spam Legislation (CASL)",
+        "outreach_rules": [
+          "Email only addresses the business published without a \"no unsolicited messages\" note (CASL implied consent), and only about their business role.",
+          "Every message names PAL, gives a mailing address and a working unsubscribe.",
+          "Honour unsubscribes within 10 business days; PAL honours them immediately."
+        ]
+      }
+    },
+    {
+      "code": "AU",
+      "name": "Australia",
+      "region": "international",
+      "places": [
+        "Australia",
+        "Sydney",
+        "Melbourne",
+        "Brisbane",
+        "Perth",
+        "Adelaide",
+        "Queensland",
+        "Victoria, Australia",
+        "New South Wales"
+      ],
+      "active": true,
+      "currency": "AUD",
+      "time_zone": "Australia/Sydney",
+      "phone_country_code": "+61",
+      "languages": [
+        "English"
+      ],
+      "permitted_channels": [
+        "instagram",
+        "facebook",
+        "linkedin",
+        "email"
+      ],
+      "privacy": {
+        "law": "Privacy Act 1988; Spam Act 2003",
+        "outreach_rules": [
+          "Email only conspicuously published business addresses, about their business role (inferred consent).",
+          "Every message identifies PAL and has a working unsubscribe.",
+          "Honour unsubscribes within 5 business days; PAL honours them immediately."
         ]
       }
     }

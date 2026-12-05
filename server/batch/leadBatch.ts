@@ -43,7 +43,7 @@ export interface LeadBatchResult {
 
 const CHECK_NAMES: Record<string, string> = {
   identity: 'could not prove the business is real',
-  evidence: 'no current problem (signal missing or expired)',
+  evidence: 'no current buying signal (hiring or news alone does not count)',
   contact_route: 'no allowed way to contact them',
 };
 
@@ -115,7 +115,7 @@ async function loadLeads(limit = 500): Promise<BatchLead[]> {
         band: score ? score.band : null,
         failed_checks: score ? failed : ['not checked yet'],
         problem,
-        why: score ? reason(score.explanations.pain) : 'Not checked yet.',
+        why: score ? reason(score.explanations.intent ?? score.explanations.pain) : 'Not checked yet.',
         contact: score ? reason(score.explanations.contact) : '',
         scored_at: score?.created || null,
       };

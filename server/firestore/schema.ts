@@ -54,6 +54,10 @@ export const ID_PATTERN = /^[A-Za-z0-9_-]{1,128}$/;
 export const PLATFORMS = ['instagram', 'facebook', 'tiktok', 'linkedin', 'reddit', 'youtube', 'x', 'website', 'maps', 'manual', 'apollo'] as const;
 export const CHANNELS = ['instagram', 'facebook', 'whatsapp_business', 'linkedin', 'email'] as const;
 export const BANDS = ['A+', 'A', 'B', 'C', 'Rejected'] as const;
+export const INTENT_CLASSES = ['A', 'B', 'C', 'D', 'E', 'F'] as const;
+export const SERVICES = ['automation', 'intelligence', 'digital'] as const;
+/** Old problem signals (kept for history) and buying-intent signals. */
+export const SIGNAL_CATEGORIES = ['ads', 'hiring', 'complaint', 'site_change', 'social_question', 'active_buyer', 'vendor_evaluation', 'problem_aware', 'business_trigger', 'weak'] as const;
 
 /** Every record also has these (v4.4: "ID, created, updated, status, version"). */
 export const COMMON_FIELDS: Record<string, FieldSpec> = {
@@ -122,9 +126,12 @@ export const COLLECTIONS = {
       title: str(300),
       snippet: str(1000),
       query: str(300),
-      country: req(2, { pattern: /^[A-Z]{2}$/ }),
+      country: str(2, { pattern: /^[A-Z]{2}$/ }),
       niche: req(40, { pattern: /^[a-z][a-z0-9_]*$/ }),
       published_date: when(),
+      service: str(20, { enum: SERVICES }),
+      campaign: str(20, { enum: ['buyer', 'procurement', 'evaluation', 'problem'] }),
+      intent_class: str(1, { enum: INTENT_CLASSES }),
       reviewer_decision: req(20, { enum: ['pending', 'accepted', 'rejected'] }),
       reviewed_by: str(200),
       business_id: id(false),
@@ -135,7 +142,8 @@ export const COLLECTIONS = {
     fields: {
       business_id: id(),
       evidence_ids: list(20, 128),
-      category: req(20, { enum: ['ads', 'hiring', 'complaint', 'site_change', 'social_question'] }),
+      category: req(20, { enum: SIGNAL_CATEGORIES }),
+      service: str(20, { enum: SERVICES }),
       confidence: num(0, 1),
       expiry_date: when(true),
       reviewer_decision: str(20, { enum: ['pending', 'accepted', 'rejected'] }),
@@ -145,12 +153,19 @@ export const COLLECTIONS = {
     appendOnly: true,
     fields: {
       business_id: id(),
-      pain: num(0, 30),
-      freshness: num(0, 20),
-      solution_fit: num(0, 20),
+      // Buying-intent model (intent-v1).
+      intent: num(0, 35, false),
+      specificity: num(0, 20, false),
+      fit: num(0, 15, false),
+      urgency: num(0, 10, false),
+      evidence_confidence: num(0, 100, false),
+      // Earlier problem-signal model (v4.4-rules-1), kept so old scores still read.
+      pain: num(0, 30, false),
+      freshness: num(0, 20, false),
+      solution_fit: num(0, 20, false),
+      commercial: num(0, 10, false),
       decision_maker: num(0, 10),
       contact: num(0, 10),
-      commercial: num(0, 10),
       total: num(0, 100),
       band: req(10, { enum: BANDS }),
       gate_results: { type: 'map', required: true, maxKeys: 10 },

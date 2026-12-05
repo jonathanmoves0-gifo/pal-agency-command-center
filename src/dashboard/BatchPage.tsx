@@ -86,7 +86,7 @@ function RegionTable({
     >
       {batch.picked.length === 0 ? (
         <Empty title={`No ${REGION_NAMES[region].toLowerCase()} leads have passed the checks yet`}>
-          <p>Confirm posts in Review posts, or run a search for a {region === 'africa' ? 'Ugandan or South African' : 'US or UK'} city.</p>
+          <p>Confirm buyers in Review posts, or run a buying-intent search for {region === 'africa' ? 'Africa' : 'International'}.</p>
           <button type="button" onClick={() => go('find')} className="mt-3 text-sm font-medium text-indigo-600 hover:text-indigo-800">Find leads</button>
         </Empty>
       ) : (

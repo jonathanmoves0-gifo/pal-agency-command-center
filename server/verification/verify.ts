@@ -4,8 +4,9 @@
  *      routes, a named owner/manager, and the social links the business
  *      publishes itself.
  *   2. Identity resolution: website ↔ social profile links.
- *   3. Evidence classifier → signals with expiry.
- *   4. Gates + 100-point score with a reason for every point → lead_scores.
+ *   3. Buying-intent classifier (A–F) → signals with expiry or RFP deadline.
+ *   4. Gates + 100-point buying-intent score with a reason for every point,
+ *      plus a separate evidence-confidence score → lead_scores.
  * Approval is refused while any gate fails.
  */
 import { createHash, randomUUID } from 'crypto';
@@ -14,8 +15,17 @@ import { parseLink } from '../../src/discovery/links';
 import { auditBusinessWebsite, type AuditedBusinessData } from '../webCrawler';
 import { createRecord, getDb, getRecord, updateRecord } from '../firestore/db';
 import { CaptureError } from '../discovery/capture';
-import { classifyEvidence, expiryDate, type SignalCategory } from './classifier';
+import { classifyIntent, intentExpiry, ownerVoice, type IntentClass } from './intent';
 import { MODEL_VERSION, scoreLead, type ScoreInput, type ScoreResult, type ScoreSignal } from './score';
+
+/** How each intent class is stored as a signal. F is not stored. */
+const SIGNAL_CATEGORY: Record<Exclude<IntentClass, 'F'>, string> = {
+  A: 'active_buyer',
+  B: 'vendor_evaluation',
+  C: 'problem_aware',
+  D: 'business_trigger',
+  E: 'weak',
+};
 
 type Audit = (opts: { domain: string; businessName?: string; regionHint?: string }) => Promise<AuditedBusinessData>;
 
@@ -138,50 +148,63 @@ export async function verifyBusiness(
   // 3. Evidence → signals.
   const evSnap = await db.collection('evidence_records').where('business_id', '==', businessId).limit(50).get();
   const signals: ScoreSignal[] = [];
-  let staffCount: number | undefined;
+  let founderConfirmed = false;
   for (const doc of evSnap.docs) {
     const ev = doc.data();
     const excerpt = String(ev.excerpt ?? '');
-    if (ev.platform === 'apollo') {
-      const m = excerpt.match(/about (\d+) staff/);
-      if (m) staffCount = Number(m[1]);
-      continue; // third-party company data is not a problem signal
-    }
-    const c = classifyEvidence(excerpt);
-    if (!c) continue;
-    const date = toDate(ev.published_date) ?? toDate(ev.observed_date) ?? now;
-    const expiry = expiryDate(c.category, date);
+    // Third-party company data (Apollo) and the business's own website are not buying signals.
+    if (ev.platform === 'apollo' || ev.kind === 'indication') continue;
+    const r = classifyIntent(excerpt, { url: String(ev.source_url) });
+    if (r.cls === 'F') continue;
+    if (ev.kind === 'observed') founderConfirmed = true;
+    const published = toDate(ev.published_date);
+    const date = published ?? toDate(ev.observed_date) ?? now;
+    const expiry = intentExpiry(r, date);
     try {
       await createRecord(
         'signals',
         `sig_${doc.id}`.slice(0, 128),
-        { status: 'active', business_id: businessId, evidence_ids: [doc.id], category: c.category, confidence: c.confidence, expiry_date: expiry, reviewer_decision: 'pending' },
+        {
+          status: 'active',
+          business_id: businessId,
+          evidence_ids: [doc.id],
+          category: SIGNAL_CATEGORY[r.cls],
+          ...(r.service ? { service: r.service } : {}),
+          confidence: r.cls === 'A' ? 0.9 : r.cls === 'B' ? 0.8 : 0.6,
+          expiry_date: expiry,
+          reviewer_decision: 'pending',
+        },
         { now }
       );
     } catch {
       /* classified before */
     }
-    signals.push({ category: c.category as SignalCategory, confidence: c.confidence, date, expiry, excerpt, source_url: String(ev.source_url), platform: String(ev.platform) });
+    signals.push({
+      cls: r.cls,
+      service: r.service,
+      date,
+      dateKnown: Boolean(published),
+      expiry,
+      deadline: r.deadline ? new Date(r.deadline) : null,
+      excerpt,
+      source_url: String(ev.source_url),
+      platform: String(ev.platform),
+      specificity: r.specificity,
+      specifics: r.specifics,
+      urgent: r.urgent,
+      procurement: r.procurement,
+      ownerVoice: ownerVoice(excerpt),
+    });
   }
 
   // 4. Score.
   const score = scoreLead({
     now,
     country: String(biz.country),
-    nicheActive: Boolean(industry?.active),
-    nicheName: industry?.name ?? String(biz.niche),
+    countryActive: Boolean(country?.active),
     identity,
     signals,
-    website: site && domain
-      ? {
-          url: site.audit.checked_urls[0] ?? `https://${domain}`,
-          reachable,
-          has_booking_tool: site.audit.has_booking_tool,
-          booking_tools: site.audit.booking_tools_found,
-          has_live_chat: site.audit.has_live_chat,
-        }
-      : null,
-    hasDomain: Boolean(domain),
+    founderConfirmed,
     decisionMaker,
     routes: {
       emails: site?.emails ?? [],
@@ -190,7 +213,6 @@ export async function verifyBusiness(
       facebook: keys.some((k) => k.startsWith('facebook:')),
       linkedin: keys.some((k) => k.startsWith('linkedin:')),
     },
-    staffCount,
   });
 
   const scoreId = `score_${randomUUID().replace(/-/g, '').slice(0, 20)}`;
@@ -201,13 +223,14 @@ export async function verifyBusiness(
     {
       status: 'scored',
       business_id: businessId,
-      pain: score.pain,
-      freshness: score.freshness,
-      solution_fit: score.solution_fit,
+      intent: score.intent,
+      specificity: score.specificity,
+      fit: score.fit,
+      urgency: score.urgency,
       decision_maker: score.decision_maker,
       contact: score.contact,
-      commercial: score.commercial,
       total: score.total,
+      evidence_confidence: score.evidence_confidence,
       band: score.band,
       gate_results: {
         identity: gateText(score.gates.identity),
@@ -240,12 +263,9 @@ export interface LatestScore {
   id: string;
   total: number;
   band: string;
-  pain: number;
-  freshness: number;
-  solution_fit: number;
-  decision_maker: number;
-  contact: number;
-  commercial: number;
+  /** Points per category; which categories exist depends on model_version. */
+  points: Record<string, number>;
+  evidence_confidence: number | null;
   gate_results: Record<string, string>;
   explanations: Record<string, string>;
   created: string;
@@ -263,12 +283,12 @@ export async function latestScore(businessId: string): Promise<LatestScore | nul
     id: s.id,
     total: Number(s.total),
     band: String(s.band),
-    pain: Number(s.pain),
-    freshness: Number(s.freshness),
-    solution_fit: Number(s.solution_fit),
-    decision_maker: Number(s.decision_maker),
-    contact: Number(s.contact),
-    commercial: Number(s.commercial),
+    points: Object.fromEntries(
+      ['intent', 'specificity', 'fit', 'urgency', 'pain', 'freshness', 'solution_fit', 'commercial', 'decision_maker', 'contact']
+        .filter((k) => typeof s[k] === 'number')
+        .map((k) => [k, Number(s[k])])
+    ),
+    evidence_confidence: typeof s.evidence_confidence === 'number' ? s.evidence_confidence : null,
     gate_results: (s.gate_results as Record<string, string>) ?? {},
     explanations: (s.explanations as Record<string, string>) ?? {},
     created: toDate(s.created)?.toISOString() ?? '',

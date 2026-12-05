@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { runApifyActor, APPROVED_ACTORS } from './apify';
-import { SocialSearchConnector, guessName } from './socialSearch';
+import { IntentSearchConnector, intentQueries, platformOf } from './intentSearch';
 import { GoogleMapsConnector } from './googleMaps';
 import { BudgetExceededError } from '../budgetGuard';
 
@@ -62,45 +62,54 @@ test('Apify does not run when the budget guard refuses', async () => {
   assert.equal(calls.length, 0);
 });
 
-test('social search is off without a token, and tier 1 with it', () => {
-  assert.equal(new SocialSearchConnector('').status().active, false);
-  const on = new SocialSearchConnector('t').status();
+test('intent search is off without a token, tier 1 with it, and always review-first', () => {
+  assert.equal(new IntentSearchConnector('').status().active, false);
+  const on = new IntentSearchConnector('t').status();
   assert.equal(on.active, true);
   assert.equal(on.tier, 1);
-  assert.equal(new SocialSearchConnector('t').reviewFirst, true);
+  assert.equal(new IntentSearchConnector('t').reviewFirst, true);
 });
 
-test('social search looks for problem posts: front-desk hiring and customers who cannot get through', () => {
-  const q = new SocialSearchConnector('t').queriesFor({ niche: 'dental', country: 'UG', city: 'Kampala' });
-  assert.deepEqual(q.map((x) => x.platform), ['facebook', 'instagram', 'linkedin', 'tiktok', 'reddit', 'facebook']);
-  assert.match(q[0].term, /^site:facebook.com .*receptionist.*dentist "Kampala"$/);
-  assert.match(q[4].term, /^site:reddit.com .*"no one answers".*dentist "Kampala"$/);
-  assert.deepEqual(q.map((x) => x.aim), ['hiring', 'hiring', 'hiring', 'hiring', 'complaint', 'complaint']);
+test('intent search looks for buyers, procurement, vendor evaluation and problems; never receptionist hiring', () => {
+  const now = new Date('2026-12-04T00:00:00Z');
+  const af = intentQueries('automation', 'africa', now);
+  assert.deepEqual(af.map((x) => x.campaign), ['buyer', 'buyer', 'buyer', 'procurement', 'evaluation', 'problem']);
+  assert.deepEqual(af.slice(0, 3).map((x) => x.platform), ['facebook', 'linkedin', 'reddit']);
+  for (const q of af) {
+    assert.match(q.term, /after:2026-10-05$/, 'only the last 60 days');
+    assert.match(q.term, /Uganda/);
+    assert.doesNotMatch(q.term, /receptionist|vacancy|hiring"/i);
+  }
+  assert.match(af[0].term, /"looking for".*"CRM"/);
+  assert.match(af[3].term, /"request for proposal"/);
+  // Digital has no problem-aware search; international has no African place names.
+  assert.equal(intentQueries('digital', 'international', now).some((q) => q.campaign === 'problem'), false);
+  assert.doesNotMatch(intentQueries('intelligence', 'international', now)[0].term, /Uganda|Kenya/);
 });
 
-test('social search keeps only posts on the platform searched', async () => {
+test('intent search keeps dates, platform and campaign, and charges the budget guard', async () => {
+  const now = new Date();
+  const q = intentQueries('digital', 'africa', now);
   const { impl } = fakeFetch([
     {
-      searchQuery: { term: new SocialSearchConnector('t').queriesFor({ niche: 'dental', country: 'UG', city: 'Kampala' })[3].term },
+      searchQuery: { term: q[3].term },
       organicResults: [
-        { title: 'Smile Clinic (@smileclinicug) | TikTok', url: 'https://www.tiktok.com/@smileclinicug/video/1', description: 'We are hiring a receptionist' },
-        { title: 'Some blog', url: 'https://blog.example.com/dentists' },
-        { title: 'Smile Clinic (@smileclinicug) | TikTok', url: 'https://www.tiktok.com/@smileclinicug/video/1' },
+        { title: 'Expression of Interest – Website Design', url: 'https://www.nigeriantenders.com/p/1', description: 'Closing date: 13 December 2026', date: '2026-12-03T05:08:52.946Z' },
+        { title: 'Expression of Interest – Website Design', url: 'https://www.nigeriantenders.com/p/1' },
       ],
     },
+    { searchQuery: { term: q[0].term }, organicResults: [{ title: 'Looking for a web developer', url: 'https://www.facebook.com/groups/1/posts/2/' }] },
   ]);
   const { guard, charges } = fakeGuard();
-  const items = await new SocialSearchConnector('t', impl, guard).discover({ niche: 'dental', country: 'UG', city: 'Kampala' });
-  assert.equal(items.length, 1);
-  assert.equal(items[0].platform, 'tiktok');
-  assert.equal(items[0].business_name, 'Smile Clinic');
-  assert.match(items[0].excerpt, /hiring a receptionist/);
+  const items = await new IntentSearchConnector('t', impl, guard).discover({ niche: 'general', country: '', service: 'digital', market: 'africa' });
+  assert.equal(items.length, 2);
+  assert.equal(items[0].platform, 'website');
+  assert.equal(items[0].campaign, 'procurement');
+  assert.equal(items[0].published_date, '2026-12-03T05:08:52.946Z');
+  assert.equal(items[1].platform, 'facebook');
+  assert.equal(items[1].service, 'digital');
   assert.ok((charges[0].costUsd ?? 0) > 0);
-});
-
-test('business names are cleaned from search titles', () => {
-  assert.equal(guessName('Victoria Dental on Instagram: "Book now"', / [|•·-] Instagram.*$/i), 'Victoria Dental');
-  assert.equal(guessName('Smile Clinic | Kampala | Facebook', / [|•·-] Facebook.*$/i), 'Smile Clinic');
+  assert.equal(platformOf('https://old.reddit.com/r/x/comments/1'), 'reddit');
 });
 
 test('Google Maps is tier 3 (last) and turns listings into identified businesses', async () => {

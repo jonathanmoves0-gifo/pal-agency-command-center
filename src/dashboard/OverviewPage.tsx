@@ -30,7 +30,7 @@ export function OverviewPage({ data, go }: PageProps) {
   if (f.posts_waiting > 0) {
     actions.push({
       text: `Review ${f.posts_waiting} post${f.posts_waiting === 1 ? '' : 's'} found by search`,
-      detail: 'Confirm the real businesses with a problem; reject the rest. Confirmed ones are checked and scored automatically.',
+      detail: 'Confirm the real buyers; reject the rest. Confirmed ones are checked and scored automatically.',
       page: 'review',
       cta: 'Review posts',
     });
@@ -48,7 +48,7 @@ export function OverviewPage({ data, go }: PageProps) {
     if (missing > 0) {
       actions.push({
         text: `Find ${missing} more ${REGION_NAMES[r].toLowerCase()} lead${missing === 1 ? '' : 's'}`,
-        detail: r === 'africa' ? 'Search a Ugandan or South African city.' : 'Search a US or UK city.',
+        detail: r === 'africa' ? 'Run a buying-intent search for Africa (Automation, Intelligence or Digital).' : 'Run a buying-intent search for International markets.',
         page: 'find',
         cta: 'Find leads',
       });

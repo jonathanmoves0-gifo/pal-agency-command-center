@@ -27,9 +27,9 @@ import { BudgetExceededError, budgetGuard } from './server/budgetGuard';
 import { CaptureError, captureBusiness, recentBusinesses } from './server/discovery/capture';
 import { connectorStatuses, type DiscoveryConnector } from './server/discovery/connectors';
 import { YouTubeConnector } from './server/discovery/youtube';
-import { SocialSearchConnector } from './server/discovery/socialSearch';
+import { IntentSearchConnector } from './server/discovery/intentSearch';
 import { GoogleMapsConnector } from './server/discovery/googleMaps';
-import { confirmCandidate, dashboardCounts, pendingCandidates, rejectCandidate, saveCandidates } from './server/discovery/candidates';
+import { confirmCandidate, dashboardCounts, pendingCandidates, rejectCandidate, rejectClasses, saveCandidates, searchQuality } from './server/discovery/candidates';
 import { SchemaError } from './server/firestore/db';
 import { ApolloClient, lookupBusinessOnApollo } from './server/enrichment/apollo';
 import { decideLead, latestScore, leadDetail, verifyBusiness } from './server/verification/verify';
@@ -190,7 +190,8 @@ async function startServer() {
   const youtube = new YouTubeConnector();
   const apollo = new ApolloClient();
   const discoveryConnectors: Record<string, DiscoveryConnector> = {
-    social_search: new SocialSearchConnector(),
+    // Primary (Buying Intent Engine): businesses asking to buy what PAL sells.
+    intent_search: new IntentSearchConnector(),
     youtube,
     // Last resort (v4.4): only when social discovery falls short, or to confirm an address.
     google_maps: new GoogleMapsConnector(),
@@ -261,12 +262,14 @@ async function startServer() {
       return;
     }
     try {
-      const query = { niche: String(b.niche ?? ''), country: String(b.country ?? ''), city: b.city ? String(b.city) : undefined };
+      const service = ['automation', 'intelligence', 'digital'].includes(String(b.service)) ? (String(b.service) as 'automation' | 'intelligence' | 'digital') : undefined;
+      const market = ['africa', 'international'].includes(String(b.market)) ? (String(b.market) as 'africa' | 'international') : undefined;
+      const query = { niche: String(b.niche ?? '') || 'general', country: String(b.country ?? ''), city: b.city ? String(b.city) : undefined, service, market };
       const items = await connector.discover(query);
       if (connector.reviewFirst) {
         // v4.4: found posts wait for Jonathan to confirm them.
         const saved = await saveCandidates(items, { connector: connector.id, query });
-        res.json({ found: items.length, to_review: saved.added, already_seen: saved.already_seen });
+        res.json({ found: items.length, to_review: saved.added, already_seen: saved.already_seen, by_class: saved.by_class });
         return;
       }
       let added = 0;
@@ -382,12 +385,35 @@ async function startServer() {
     try {
       const result = await confirmCandidate(
         String(req.params.id),
-        { business_name: String(b.business_name ?? ''), extra_link: b.extra_link ? String(b.extra_link) : undefined },
+        { business_name: String(b.business_name ?? ''), extra_link: b.extra_link ? String(b.extra_link) : undefined, country: b.country ? String(b.country) : undefined },
         req.palUser?.email ?? 'unknown'
       );
       // Check and score the new lead straight away (website, identity, signals, gates).
       void verifyBusiness(result.business_id, { actor: 'system:auto-check' }).catch(() => undefined);
       res.json(result);
+    } catch (err) {
+      sendDiscoveryError(res, err);
+    }
+  });
+
+  // Reject every waiting post in the given classes (e.g. all "Irrelevant"). Marked rejected, never deleted.
+  app.post('/api/discovery/candidates/reject-classes', async (req, res) => {
+    const classes = (Array.isArray(req.body?.classes) ? req.body.classes : []).filter((c: unknown) => ['D', 'E', 'F'].includes(String(c)));
+    if (!classes.length) {
+      res.status(400).json({ error: 'Only weak or irrelevant posts (D, E, F) can be rejected in bulk.' });
+      return;
+    }
+    try {
+      res.json({ rejected: await rejectClasses(classes, req.palUser?.email ?? 'unknown') });
+    } catch (err) {
+      sendDiscoveryError(res, err);
+    }
+  });
+
+  // Search accuracy, measured from the database (Buying Intent Engine §10).
+  app.get('/api/discovery/quality', async (_req, res) => {
+    try {
+      res.json(await searchQuality());
     } catch (err) {
       sendDiscoveryError(res, err);
     }

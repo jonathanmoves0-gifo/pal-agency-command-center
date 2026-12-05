@@ -49,7 +49,7 @@ before(async () => {
   for (const c of await db.listCollections()) await db.recursiveDelete(c);
 });
 
-test('gate: a verified, reachable lead with a current signal is scored with a reason for every point, and can be approved', async () => {
+test('gate: a verified, reachable active buyer is scored with a reason for every point, and can be approved', async () => {
   const cap = await captureBusiness(
     {
       link: 'https://www.instagram.com/victoriadental/p/abc',
@@ -57,7 +57,7 @@ test('gate: a verified, reachable lead with a current signal is scored with a re
       extra_links: ['https://victoriadental.ug'],
       country: 'UG',
       niche: 'dental',
-      what_you_saw: 'Post: "We are hiring a front desk receptionist, apply now"',
+      what_you_saw: 'Post: "We are looking for someone to set up an online booking system and WhatsApp chatbot for our clinic"',
     },
     { actor: 'owner@pal.example', now }
   );
@@ -72,9 +72,11 @@ test('gate: a verified, reachable lead with a current signal is scored with a re
   const s = (await latestScore(cap.business_id))!;
   assert.equal(s.total, r.score.total);
   assert.match(s.gate_results.identity, /^pass/);
-  assert.equal(Object.keys(s.explanations).length, 6);
+  assert.equal(Object.keys(s.explanations).length, 7);
+  assert.equal(s.points.intent, 35);
+  assert.ok((s.evidence_confidence ?? 0) > 50);
   const detail = await leadDetail(cap.business_id);
-  assert.equal(detail.signals[0].category, 'hiring');
+  assert.equal(detail.signals[0].category, 'active_buyer');
   assert.ok(detail.signals[0].expiry_date);
   assert.equal(detail.contacts[0].name, 'Dr Jane Okello');
   const biz = (await db.collection('businesses').doc(cap.business_id).get()).data()!;
@@ -83,6 +85,23 @@ test('gate: a verified, reachable lead with a current signal is scored with a re
 
   await decideLead(cap.business_id, 'approved', 'owner@pal.example');
   assert.equal((await db.collection('businesses').doc(cap.business_id).get()).get('status'), 'approved');
+});
+
+test('gate: receptionist hiring alone fails the evidence gate', async () => {
+  const cap = await captureBusiness(
+    {
+      link: 'https://www.facebook.com/brightsmileug/posts/9',
+      business_name: 'Bright Smile',
+      extra_links: ['https://brightsmile.ug'],
+      country: 'UG',
+      niche: 'dental',
+      what_you_saw: 'WE ARE HIRING – FRONT DESK RECEPTIONIST. Send your CV.',
+    },
+    { actor: 'owner@pal.example', now }
+  );
+  const r = await verifyBusiness(cap.business_id, { actor: 'owner@pal.example', now, audit: fakeSite() });
+  assert.equal(r.score.gates.evidence.pass, false);
+  assert.equal(r.score.band, 'Rejected');
 });
 
 test('gate: failed verification blocks approval', async () => {

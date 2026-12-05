@@ -17,6 +17,8 @@ export interface CountryProfile {
   name: string;
   /** Which half of the lead batch this country's leads count towards. */
   region: Region;
+  /** Country name and main cities, used to tell which country a post is from. */
+  places: string[];
   active: boolean;
   currency: string;
   time_zone: string;
@@ -61,6 +63,7 @@ export function validateCountryProfiles(countries: unknown[]): string[] {
     else seen.add(c.code);
     if (typeof c?.name !== 'string' || !c.name.trim()) errors.push(`${at}: name is required`);
     if (!(REGIONS as readonly string[]).includes(String(c?.region))) errors.push(`${at}: region must be africa or international`);
+    if (!isNonEmptyStringArray(c?.places)) errors.push(`${at}: places must list the country name and main cities`);
     if (typeof c?.active !== 'boolean') errors.push(`${at}: active must be true or false`);
     if (typeof c?.currency !== 'string' || !/^[A-Z]{3}$/.test(c.currency)) errors.push(`${at}: currency must be a 3-letter ISO code`);
     if (typeof c?.time_zone !== 'string' || !isValidTimeZone(c.time_zone)) errors.push(`${at}: unknown time_zone`);
@@ -111,6 +114,24 @@ export function getCountryProfile(code: string): CountryProfile | undefined {
   const upper = code.trim().toUpperCase();
   const normalized = upper === 'UK' ? 'GB' : upper;
   return COUNTRY_PROFILES.find((c) => c.code === normalized);
+}
+
+/**
+ * Which active country a piece of text is about, from the place names it
+ * mentions. The country named most often wins; no mention means null (never guessed).
+ */
+export function detectCountry(text: string, region?: Region): string | null {
+  let best: { code: string; hits: number } | null = null;
+  for (const c of activeCountries()) {
+    if (region && c.region !== region) continue;
+    let hits = 0;
+    for (const p of c.places) {
+      const re = new RegExp(`\\b${p.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`, 'gi');
+      hits += (text.match(re) ?? []).length;
+    }
+    if (hits && (!best || hits > best.hits)) best = { code: c.code, hits };
+  }
+  return best?.code ?? null;
 }
 
 /** Region of a country code; unknown codes count as international. */

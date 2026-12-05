@@ -11,12 +11,12 @@ import {
   validateIndustryProfiles,
 } from './profiles';
 
-test('shipped profiles are valid and start with Uganda, South Africa, US and UK', () => {
+test('shipped profiles are valid: 5 African + 4 international countries (v4.4)', () => {
   assert.deepEqual(validateCountryProfiles(COUNTRY_PROFILES), []);
   assert.deepEqual(validateIndustryProfiles(INDUSTRY_PROFILES), []);
   assert.deepEqual(
     activeCountries().map((c) => c.code).sort(),
-    ['GB', 'UG', 'US', 'ZA']
+    ['AU', 'CA', 'GB', 'GH', 'KE', 'NG', 'UG', 'US', 'ZA']
   );
   assert.ok(getIndustryProfile('dental'));
   assert.ok(getIndustryProfile('home_services'));
@@ -61,4 +61,13 @@ test('every country belongs to a region; the batch target is 20 African + 30 int
   assert.deepEqual(LEAD_BATCH, { total: 50, regions: { africa: 20, international: 30 } });
   assert.ok(validateLeadBatch({ total: 50, regions: { africa: 15, international: 30 } })[0].includes('add up to 45'));
   assert.ok(validateCountryProfiles([{ ...COUNTRY_PROFILES[0], region: 'europe' }]).some((e) => e.includes('region')));
+});
+
+test('detectCountry reads place names and never guesses', async () => {
+  const { detectCountry } = await import('./profiles');
+  assert.equal(detectCountry('Looking for a web developer in Nairobi'), 'KE');
+  assert.equal(detectCountry('EOI for a website, Maiduguri, Borno State, Nigeria'), 'NG');
+  assert.equal(detectCountry('Website designer needed in Johannesburg'), 'ZA');
+  assert.equal(detectCountry('Looking for an AI receptionist for my shop'), null);
+  assert.equal(detectCountry('Kampala and London offices', 'international'), 'GB');
 });

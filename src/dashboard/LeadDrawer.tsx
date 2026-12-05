@@ -4,7 +4,18 @@ import { CheckCircle2, ExternalLink, X, XCircle } from 'lucide-react';
 import { api, type LeadDetail } from './api';
 import { Badge, Button, countryName, formatDate, nicheName, platformName, type Notice } from './ui';
 
-const CATEGORIES: Array<{ key: keyof Pick<NonNullable<LeadDetail['score']>, 'pain' | 'freshness' | 'solution_fit' | 'decision_maker' | 'contact' | 'commercial'>; label: string; max: number }> = [
+type Category = { key: string; label: string; max: number };
+/** Buying-intent model (intent-v1). */
+const INTENT_CATEGORIES: Category[] = [
+  { key: 'intent', label: 'Buying intent', max: 35 },
+  { key: 'specificity', label: 'How specific the request is', max: 20 },
+  { key: 'fit', label: 'Business and service fit', max: 15 },
+  { key: 'urgency', label: 'Urgency', max: 10 },
+  { key: 'decision_maker', label: 'Decision-maker', max: 10 },
+  { key: 'contact', label: 'Contact', max: 10 },
+];
+/** Earlier problem-signal model, for scores made before the change. */
+const OLD_CATEGORIES: Category[] = [
   { key: 'pain', label: 'Pain', max: 30 },
   { key: 'freshness', label: 'Freshness', max: 20 },
   { key: 'solution_fit', label: 'Solution fit', max: 20 },
@@ -13,9 +24,14 @@ const CATEGORIES: Array<{ key: keyof Pick<NonNullable<LeadDetail['score']>, 'pai
   { key: 'commercial', label: 'Commercial', max: 10 },
 ];
 
-const GATES: Record<string, string> = { identity: 'Real business', evidence: 'Current problem signal', contact_route: 'Contact route' };
+const GATES: Record<string, string> = { identity: 'Real business', evidence: 'Current buying signal', contact_route: 'Contact route' };
 
 const SIGNAL_LABEL: Record<string, string> = {
+  active_buyer: 'Active buyer',
+  vendor_evaluation: 'Evaluating vendors',
+  problem_aware: 'Problem-aware',
+  business_trigger: 'Business trigger',
+  weak: 'Weak signal',
   complaint: 'Complaint',
   hiring: 'Hiring',
   social_question: 'Customer question',
@@ -69,6 +85,7 @@ export function LeadDrawer({ id, onClose, onChanged, notify }: { id: string; onC
   };
 
   const s = detail?.score;
+  const categories = s && 'intent' in s.points ? INTENT_CATEGORIES : OLD_CATEGORIES;
   const gatesPassed = s ? !Object.values(s.gate_results).some((v) => v.startsWith('fail')) : false;
 
   return (
@@ -153,21 +170,30 @@ export function LeadDrawer({ id, onClose, onChanged, notify }: { id: string; onC
                 <section>
                   <h3 className="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-500">Score, point by point</h3>
                   <ul className="space-y-3">
-                    {CATEGORIES.map((c) => (
+                    {categories.map((c) => (
                       <li key={c.key}>
                         <div className="flex items-center justify-between text-sm">
                           <span className="font-medium text-slate-900">{c.label}</span>
                           <span className="tabular-nums text-slate-600">
-                            {s[c.key]} / {c.max}
+                            {s.points[c.key] ?? 0} / {c.max}
                           </span>
                         </div>
                         <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-slate-100">
-                          <div className="h-full rounded-full bg-indigo-500" style={{ width: `${(s[c.key] / c.max) * 100}%` }} />
+                          <div className="h-full rounded-full bg-indigo-500" style={{ width: `${((s.points[c.key] ?? 0) / c.max) * 100}%` }} />
                         </div>
                         <p className="mt-1 text-xs text-slate-500">{s.explanations[c.key]}</p>
                       </li>
                     ))}
                   </ul>
+                  {s.evidence_confidence !== null && (
+                    <div className="mt-4 rounded-lg border border-slate-200 bg-slate-50 p-3">
+                      <div className="flex items-center justify-between text-sm">
+                        <span className="font-medium text-slate-900">Evidence confidence (separate from the score)</span>
+                        <span className="tabular-nums text-slate-600">{s.evidence_confidence} / 100</span>
+                      </div>
+                      <p className="mt-1 text-xs text-slate-500">{s.explanations.evidence_confidence}</p>
+                    </div>
+                  )}
                 </section>
               )}
 
@@ -183,7 +209,7 @@ export function LeadDrawer({ id, onClose, onChanged, notify }: { id: string; onC
                           <Badge tone="indigo">{platformName(e.platform)}</Badge>
                           {sig && <Badge tone={expired ? 'slate' : 'amber'}>{SIGNAL_LABEL[sig.category] ?? sig.category}{expired ? ' (expired)' : ''}</Badge>}
                           {e.kind === 'indication' && <Badge>Third-party data</Badge>}
-                          <span className="text-xs text-slate-500">seen {formatDate(e.observed_date)}</span>
+                          <span className="text-xs text-slate-500">{e.published_date ? `posted ${formatDate(e.published_date)}` : `seen ${formatDate(e.observed_date)}, post date unknown`}</span>
                           <a href={e.source_url} target="_blank" rel="noreferrer noopener" className="ml-auto inline-flex items-center gap-1 text-xs font-medium text-indigo-600 hover:text-indigo-800">
                             Source <ExternalLink className="h-3 w-3" />
                           </a>

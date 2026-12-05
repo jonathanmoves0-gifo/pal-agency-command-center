@@ -5,7 +5,13 @@
       "code": "dental",
       "name": "Dental clinics",
       "active": true,
-      "search_terms": ["dentist", "dental clinic", "dental practice", "orthodontist", "cosmetic dentistry"],
+      "search_terms": [
+        "dentist",
+        "dental clinic",
+        "dental practice",
+        "orthodontist",
+        "cosmetic dentistry"
+      ],
       "pain_signals": [
         "No online booking; patients must call during opening hours",
         "Unanswered questions or complaints about getting through on the phone",
@@ -13,14 +19,30 @@
         "Running ads that land on a page with no booking or enquiry form",
         "Slow or no replies to messages on social media"
       ],
-      "decision_maker_roles": ["Practice owner", "Principal dentist", "Practice manager"],
-      "disqualifiers": ["Hospital department", "Government clinic", "Dental school"]
+      "decision_maker_roles": [
+        "Practice owner",
+        "Principal dentist",
+        "Practice manager"
+      ],
+      "disqualifiers": [
+        "Hospital department",
+        "Government clinic",
+        "Dental school"
+      ]
     },
     {
       "code": "home_services",
       "name": "Home services",
       "active": true,
-      "search_terms": ["plumber", "electrician", "roofing", "HVAC", "cleaning service", "pest control", "handyman"],
+      "search_terms": [
+        "plumber",
+        "electrician",
+        "roofing",
+        "HVAC",
+        "cleaning service",
+        "pest control",
+        "handyman"
+      ],
       "pain_signals": [
         "Customers say quotes or call-backs never arrived",
         "Enquiries handled only by phone or a personal WhatsApp number",
@@ -28,8 +50,43 @@
         "Seasonal ads with no fast way to request a quote",
         "Missed-call complaints in reviews or comments"
       ],
-      "decision_maker_roles": ["Owner", "Founder", "Operations manager"],
-      "disqualifiers": ["National franchise head office", "Lead-generation directory"]
+      "decision_maker_roles": [
+        "Owner",
+        "Founder",
+        "Operations manager"
+      ],
+      "disqualifiers": [
+        "National franchise head office",
+        "Lead-generation directory"
+      ]
+    },
+    {
+      "code": "general",
+      "name": "Any business",
+      "active": true,
+      "search_terms": [
+        "business",
+        "company",
+        "organisation"
+      ],
+      "pain_signals": [
+        "Asks publicly for an automation, AI, CRM or website provider",
+        "Publishes a tender, RFP or expression of interest for that work",
+        "Is replacing or comparing software or providers",
+        "Describes lost enquiries, manual follow-ups or support overload"
+      ],
+      "decision_maker_roles": [
+        "Owner",
+        "Founder",
+        "Managing director",
+        "Operations manager",
+        "Procurement officer"
+      ],
+      "disqualifiers": [
+        "Agencies or freelancers selling the same services",
+        "Job seekers",
+        "Courses and training"
+      ]
     }
   ]
 }
