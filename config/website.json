@@ -1,0 +1,10 @@
+{
+  "_note": "PAL's public website. Leave a contact detail null until it is real and working: the site never shows an address that bounces. Fill email after Google Workspace is set up.",
+  "name": "PAL Technologies",
+  "base_url": "https://palagentic.com",
+  "email": null,
+  "whatsapp": null,
+  "booking_url": null,
+  "markets": ["Uganda", "Kenya", "South Africa", "Nigeria", "Ghana", "United States", "United Kingdom", "Canada", "Australia"],
+  "privacy_updated": "2026-12-05"
+}
